@@ -2,7 +2,7 @@
 
 All notable changes to LexiconKit are documented here.
 
-## Unreleased
+## 0.7.0 — 2026-12-24
 
 ### Added
 
