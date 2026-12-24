@@ -78,7 +78,8 @@ package struct VerificationIndex: Sendable {
             guard Set(keys).sorted(by: { $0.lexicographicallyPrecedes($1) }) == keys,
                 alternatives.allSatisfy({
                     !$0.lemma.isEmpty && $0.lexemeIndex >= 0 && $0.formIndex >= 0
-                        && $0.sourceID.hasPrefix("dewiktionary-") && Self.isDigest($0.recordSHA256)
+                        && ($0.sourceID.hasPrefix("dewiktionary-") || $0.sourceID.hasPrefix("wikidata-lexemes-de-"))
+                        && Self.isDigest($0.recordSHA256)
                 })
             else { throw LexiconModelError.corruptArtifact("verification-competitor") }
             competitors = Dictionary(grouping: alternatives, by: \.lemma)

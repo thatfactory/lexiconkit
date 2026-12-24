@@ -74,6 +74,11 @@ struct VerificationIndexTests {
         #expect(throws: LexiconModelError.corruptArtifact("verification-resource")) {
             try open(omit: "competitors.json")
         }
+        rival["sourceID"] = "wikidata-lexemes-pt-fixture"
+        #expect(throws: LexiconModelError.corruptArtifact("verification-competitor")) { try open() }
+        rival["sourceID"] = "wikidata-lexemes-de-fixture"
+        let alternative = try open().readings(for: "Haus")?.first?.senses.first?.competitors.first
+        #expect(alternative?.sourceID == "wikidata-lexemes-de-fixture")
         rival["gender"] = "neuter"
         #expect(throws: LexiconModelError.corruptArtifact("verification-competitor")) { try open() }
         rival["gender"] = "masculine"
