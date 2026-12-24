@@ -115,13 +115,48 @@ Read `senseAlignment` for the precise link. It reports `equivalent` for a direct
 
 The original initializers, strict filtering, public enums, vocabulary encodings and independent overloads remain compatible. Loading the optional index alone leaves these decisions unchanged. Pass `enriched: true` to opt in. Equivalent rows never alter lookup order, original glosses, whole-gloss filtering or the independent German result. Use [the coverage checks](Evaluation/PluralCoverage.md) to compare a full pack, an isolated producer stream and a bare installation with any supported combination of native noun packs.
 
+### Multilingual verification
+
+Use a separate, externally pinned format 2 directory for scoped translation and usage evidence. The new initializer accepts both optional directories independently. Omit a directory and its pin together. A partial installation, digest mismatch, dangling proof, wrong model or unsupported scope fails the open. Keep the files immutable. Select the same source revision and notices as the distributor.
+
+```swift
+let model = try LexiconModel(
+    contentsOf: modelURL, manifestURL: manifestURL, readingsURL: readingsURL,
+    equivalentsDirectory: equivalentsDirectory,
+    verificationDirectory: verificationDirectory, verificationManifestSHA256: trustedManifestDigest)
+let readings = try model.readings(for: "Häuser", gloss: "casas", languageCodes: ["pt-BR", "pt"]) ?? []
+let result = GermanVerification.resolve(
+    readings: readings, gloss: "casas", languageCodes: ["pt-BR"],
+    fallbackToPortuguese: true, regionalPolicy: .brazilianUsage,
+    standaloneNominative: true, morphology: nativeIndexes)
+```
+
+With a compatible reviewed building link, this example permits die Häuser and the separately queried singular das Haus. An unknown intended meaning remains possible. Require combined before pairing an article and translation. Read german for independent grammar and grammar for the retained readings. The standalone nominative is a display convention. A caller selection constrains the response without independently proving a sense. Paths carry model-scoped references, source keys, exact expressions, form evidence, rivals and restrictions. References prefixed with v4 belong to the exact German v4 bytes. Synthetic local references apply only to the supplied list. Apply limits to the response after resolution.
+
+| Resources or option | Effect on the new decision |
+| --- | --- |
+| Neither native index | Reviewed form pairs and matching number cues remain available. A bare whole gloss without number evidence cannot establish surface agreement. |
+| English only | Adds English noun analysis. No Portuguese inflection is inferred from English. |
+| Portuguese only | Adds generic Portuguese analysis. Only brazilianUsage may join that morphology to an independently attested regional lemma. |
+| Both native indexes | Each analysis remains attached to its own language and lemma. Inflected phrases require an attested complete form pair. |
+| Equivalents omitted | No v1 links or v1 number restrictions. |
+| Verification omitted | No format 2 links, reviewed regional usage, outside gender evidence or example cues. The remaining capabilities are independent. |
+| upstreamOnly | Default. Exact pt-BR excludes reviewed usage. Generic Portuguese requires explicit fallback or inclusion in the filter. |
+| brazilianUsage | Admits reviewed regional evidence. A contradictory regional path prevents fallback. Generic fallback cannot establish Brazilian usage. |
+
+A German noun can have a gender absent from the packed readings. For an exact nominative singular headword, the optional index records conflicting gender evidence from a German Wiktionary article or a gender statement on a German Wikidata noun with the same attested form. `competitors` gives the source ID, record digest, zero-based form position, gender, lemma and a packed head offset for comparison. These records cannot be selected as senses. Check `competitorCount` and `competitorsTruncated` independently of candidate paging. The reason `unrepresentedGender` warns that a material alternative survives. It prevents a unique claim and withholds an affected automatic article even when the pair has an attested use. A caller can still constrain the display to a specific packed reading. An explicit plural or a different case excludes this singular evidence.
+
+The optional `phraseHead` describes singular agreement for an exact lowercase whole gloss without a native whole-phrase analysis. It records the native language, head lemma, zero-based word index, source and rule. Supported structures are two English singular nouns with the head last or noun complements with the head first and of, de, da or do as the middle word. Both nouns need native evidence. Competing head numbers, variants and rare analyses prevent this inference. The translation still requires the entire expression. This rule cannot introduce a synonym or supply a plural.
+
+A bounded GermanExample may supply a corresponding English or Portuguese sentence. Half-open UTF-8 byte ranges must select complete target tokens. Unsupported or repeated targets without a unique binding leave the ordinary analysis unchanged. Automatic context inference requires an exact reviewed bilingual cue. The standard pack has no active cues. Never serialize or log example text.
+
 ## Documentation
 
 API documentation is published with DocC after a GitHub release. See the [LexiconKit documentation](https://thatfactory.github.io/lexiconkit/documentation/lexiconkit/).
 
 ## Runtime diagnostics
 
-LexiconKit logs privacy-safe model, equivalence and morphology index open outcomes through its package-local gateway, subsystem `com.thatfactory.lexiconkit`, and canonical 📖 prefix. It never logs model paths, lookup terms, glosses, or vocabulary content. Individual lookups remain silent.
+LexiconKit logs privacy-safe model, equivalence, verification and morphology index open outcomes through its package-local gateway, subsystem `com.thatfactory.lexiconkit`, and canonical 📖 prefix. It never logs model paths, lookup terms, glosses, or vocabulary content. Individual lookups remain silent.
 
 ## Requirements
 

@@ -12,8 +12,13 @@ enum LexiconLogging {
         case openedWithEquivalents
         case openedWithReadings
 
+        case verificationFailed
+        case verificationOpened
+
         var message: String {
             switch self {
+            case .verificationFailed: "📖 Verification pack open failed"
+            case .verificationOpened: "📖 Verification pack opened"
             case .equivalentsFailed: "📖 Lexicon model open with equivalents failed"
             case .failed: "📖 Lexicon model open failed"
             case .morphologyFailed: "📖 Morphology index open failed"
@@ -29,8 +34,9 @@ enum LexiconLogging {
     static func emit(_ event: Event) {
         let logger = AppLogger(subsystem: "com.thatfactory.lexiconkit", category: "model")
         switch event {
-        case .equivalentsFailed, .failed, .morphologyFailed: logger.log(level: .error, event.message)
-        case .morphologyOpened, .opened, .openedWithEquivalents, .openedWithReadings:
+        case .verificationFailed, .equivalentsFailed, .failed, .morphologyFailed:
+            logger.log(level: .error, event.message)
+        case .verificationOpened, .morphologyOpened, .opened, .openedWithEquivalents, .openedWithReadings:
             logger.log(level: .info, event.message)
         }
     }

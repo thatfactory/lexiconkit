@@ -44,6 +44,28 @@ public struct LexiconReading: Equatable, Sendable {
         }
     }
 
+    /// A differently gendered nominative singular headword outside the packed inventory.
+    /// The zero-based source form and record digest are veto evidence only.
+    public struct Competitor: Codable, Hashable, Sendable {
+        public let lemma: String
+        public let lexemeIndex: Int
+        public let gender: LexiconGrammaticalGender
+        public let sourceID, recordSHA256: String
+        public let formIndex: Int
+
+        package init(
+            lemma: String, lexemeIndex: Int, gender: LexiconGrammaticalGender, sourceID: String,
+            recordSHA256: String, formIndex: Int
+        ) {
+            self.lemma = lemma
+            self.lexemeIndex = lexemeIndex
+            self.gender = gender
+            self.sourceID = sourceID
+            self.recordSHA256 = recordSHA256
+            self.formIndex = formIndex
+        }
+    }
+
     /// Only verified row projections cross the module boundary to a language-specific resolver.
     package struct Equivalent: Equatable, Sendable {
         package let canonicalReference: String
@@ -60,7 +82,18 @@ public struct LexiconReading: Equatable, Sendable {
         public let matchesWholeGloss: Bool
         public let cues: [Cue]
 
+        package let cueOffsets: [Int]
+        package let reference: String?
+        package let verification: [VerificationIndex.Row]
+        package let competitors: [Competitor]
+        package let contextCues: [VerificationIndex.Cue]
         package let equivalents: [Equivalent]
+
+        /// Resource metadata is separate from the public reading value.
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.value == rhs.value && lhs.matchesWholeGloss == rhs.matchesWholeGloss && lhs.cues == rhs.cues
+                && lhs.equivalents == rhs.equivalents
+        }
 
         /// Associates filter results with their originating sense.
         public init(value: LexiconModelSense, matchesWholeGloss: Bool = false, cues: [Cue] = []) {
@@ -68,7 +101,17 @@ public struct LexiconReading: Equatable, Sendable {
         }
 
         /// Preserves optional rows for downstream adjudication without treating them as whole glosses.
-        package init(value: LexiconModelSense, matchesWholeGloss: Bool, cues: [Cue], equivalents: [Equivalent]) {
+        package init(
+            value: LexiconModelSense, matchesWholeGloss: Bool, cues: [Cue], equivalents: [Equivalent],
+            reference: String? = nil, cueOffsets: [Int]? = nil,
+            verification: [VerificationIndex.Row] = [], competitors: [Competitor] = [],
+            contextCues: [VerificationIndex.Cue] = []
+        ) {
+            self.cueOffsets = cueOffsets ?? Array(cues.indices)
+            self.reference = reference
+            self.verification = verification
+            self.competitors = competitors
+            self.contextCues = contextCues
             self.equivalents = equivalents
             self.value = value
             self.matchesWholeGloss = matchesWholeGloss
