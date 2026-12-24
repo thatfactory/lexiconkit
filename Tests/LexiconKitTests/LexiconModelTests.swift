@@ -5,6 +5,13 @@ import Testing
 @testable import LexiconKit
 
 struct LexiconModelTests {
+    /// Checks both successful modes and the common failure boundary.
+    @Test func modelEventsExposeOnlyFixedLifecycleOutcomes() {
+        #expect(LexiconLogging.Event.failed.message == "📖 Lexicon model open failed")
+        #expect(LexiconLogging.Event.opened.message == "📖 Lexicon model opened")
+        #expect(LexiconLogging.Event.openedWithReadings.message == "📖 Lexicon model opened with readings")
+    }
+
     @Test func exactLemmaAndFormLookupReturnTheSameSense() throws {
         let fixture = try ModelFixture()
         let model = try LexiconModel(contentsOf: fixture.modelURL, manifestURL: fixture.manifestURL)
@@ -85,6 +92,67 @@ struct LexiconModelTests {
         }
     }
 
+    /// Exercises optional evidence without changing base lookup semantics.
+    @Test func optionalCompanionDistinguishesAbsenceFromAnEmptyLookup() throws {
+        let fixture = try ModelFixture()
+        let bare = try LexiconModel(contentsOf: fixture.modelURL, manifestURL: fixture.manifestURL)
+        #expect(try bare.readings(for: "Haus") == nil)
+        let url = try fixture.companion()
+        let model = try LexiconModel(contentsOf: fixture.modelURL, manifestURL: fixture.manifestURL, readingsURL: url)
+        #expect(try model.readings(for: "unknown") == [])
+        #expect(try model.lookup("See") == bare.lookup("See"))
+        #expect(try model.matchSense(for: "See", gloss: "lakes", languageCodes: ["en"]) == .notFound)
+        let readings = try #require(model.readings(for: " See ", gloss: " LAKES ", languageCodes: ["en"])?.first)
+        #expect(readings.senses.count == 2)
+        #expect(readings.senses[0].cues.first?.number == .plural)
+        #expect(readings.senses[1].cues.isEmpty)
+        #expect(!readings.senses[0].matchesWholeGloss)
+        #expect(try model.readings(for: "See", gloss: "lakes", languageCodes: ["pt"])?.first?.senses[0].cues == [])
+        #expect(
+            try model.readings(for: "See", gloss: "lake", languageCodes: ["en"])?.first?.senses[0].matchesWholeGloss
+                == true)
+        let forms = try #require(model.readings(for: " Ha\u{308}user ")?.first?.forms)
+        #expect(
+            forms == [
+                .init(number: .plural, grammaticalCase: .nominative),
+                .init(number: .plural, grammaticalCase: .dative, isRare: true),
+            ])
+        #expect(try model.readings(for: "laufen")?.first?.forms.isEmpty == true)
+        try FileManager.default.removeItem(at: url)
+        #expect(throws: (any Error).self) {
+            try LexiconModel(contentsOf: fixture.modelURL, manifestURL: fixture.manifestURL, readingsURL: url)
+        }
+    }
+
+    /// Exercises corrupt offsets, versions, checksums and cue bounds.
+    @Test(arguments: [8, 12, 16, -1, -2, -3])
+    func malformedCompanionsFailClosed(damage: Int) throws {
+        let fixture = try ModelFixture()
+        let url = try fixture.companion(sense: damage == -2 ? 99 : 1)
+        if damage >= 0 {
+            var bytes = try Data(contentsOf: url)
+            bytes[damage] = 255
+            try bytes.write(to: url)
+        } else if damage == -1 {
+            var bytes = try Data(contentsOf: fixture.modelURL)
+            bytes[200] ^= 1
+            try bytes.write(to: fixture.modelURL)
+        } else if damage == -3 {
+            try Data().write(to: url)
+        }
+        let expected: LexiconModelError
+        switch damage {
+        case 8: expected = .unsupportedFormat(255)
+        case 12: expected = .corruptArtifact("reading-bounds")
+        case -2: expected = .corruptArtifact("reading-cue")
+        case -3: expected = .corruptArtifact("reading-header")
+        default: expected = .corruptArtifact("reading-integrity")
+        }
+        #expect(throws: expected) {
+            try LexiconModel(contentsOf: fixture.modelURL, manifestURL: fixture.manifestURL, readingsURL: url)
+        }
+    }
+
     private static func uint64(_ data: Data, at offset: Int) -> UInt64 {
         (0..<8).reduce(0) { $0 | UInt64(data[offset + $1]) << UInt64($1 * 8) }
     }
@@ -113,6 +181,30 @@ private final class ModelFixture {
         manifestURL = root.appending(path: "manifest.json")
         try Self.artifact().write(to: modelURL)
         try updateManifestChecksum()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: modelURL.deletingLastPathComponent())
+    }
+
+    /// Constructs a tiny companion with a rare reading and one reviewed cue.
+    func companion(sense: Int = 1) throws -> URL {
+        let digest = SHA256.hash(data: try Data(contentsOf: modelURL)).map { String(format: "%02x", $0) }.joined()
+        let header = try JSONSerialization.data(
+            withJSONObject: [
+                "baseSHA256": digest, "postingCount": 4,
+                "cues": [["senseIndex": sense, "languageCode": "en", "text": "lakes", "number": "plural"]],
+            ] as [String: Any])
+        var bytes = Data("TFREAD01".utf8)
+        Self.append(UInt32(1), to: &bytes)
+        Self.append(UInt32(16 + header.count), to: &bytes)
+        bytes.append(header)
+        bytes.append(contentsOf: [1, 0, 16, 64, 1, 0, 0, 0])
+        let hash = SHA256.hash(data: bytes)
+        bytes.append(contentsOf: hash)
+        let url = modelURL.deletingLastPathComponent().appending(path: "German.readings")
+        try bytes.write(to: url)
+        return url
     }
 
     func updateManifestChecksum() throws {

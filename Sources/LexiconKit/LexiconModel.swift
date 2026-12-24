@@ -6,6 +6,8 @@ public final class LexiconModel: @unchecked Sendable {
     private static let headerSize = 256
     private static let magic = Data("TFLEX001".utf8)
 
+    private typealias Posting = (lexeme: UInt32, flags: UInt8, index: Int)
+    private let readingIndex: ReadingIndex?
     private let counts: [Int]
     private let data: Data
     private let sections: [(offset: Int, length: Int)]
@@ -20,7 +22,12 @@ public final class LexiconModel: @unchecked Sendable {
     public let schemaVersion: Int
 
     /// Opens and maps an immutable model without scanning or deserializing its corpus.
-    public init(contentsOf modelURL: URL, manifestURL: URL) throws {
+    public convenience init(contentsOf modelURL: URL, manifestURL: URL) throws {
+        try self.init(contentsOf: modelURL, manifestURL: manifestURL, readingsURL: nil)
+    }
+
+    /// Opens a model with an optional companion. A supplied URL requires both files to pass full integrity checks.
+    public init(contentsOf modelURL: URL, manifestURL: URL, readingsURL: URL?) throws {
         do {
             let manifest = try JSONDecoder().decode(
                 Manifest.self,
@@ -71,15 +78,19 @@ public final class LexiconModel: @unchecked Sendable {
                 Self.hasRecordLayout(sections[6].length, count: counts[4], stride: 8)
             else { throw LexiconModelError.corruptArtifact("section-length") }
 
+            self.readingIndex = try readingsURL.map {
+                try ReadingIndex(
+                    url: $0, base: data, digest: manifest.artifact.sha256, postings: counts[4], senses: counts[1])
+            }
             self.counts = counts
             self.data = data
             self.languageCode = manifest.languageCode
             self.modelVersion = Int(modelVersion)
             self.schemaVersion = Int(schemaVersion)
             self.sections = sections
-            LexiconLogging.modelOpened()
+            LexiconLogging.emit(readingIndex == nil ? .opened : .openedWithReadings)
         } catch {
-            LexiconLogging.modelOpenFailed()
+            LexiconLogging.emit(.failed)
             throw error
         }
     }
@@ -108,12 +119,30 @@ public final class LexiconModel: @unchecked Sendable {
 
     /// Returns all exact lexical senses for a lemma, source form, or generated alias.
     public func lookup(_ term: String) throws -> LexiconModelLookupResult {
-        let normalizedTerm = term.trimmingCharacters(in: .whitespacesAndNewlines)
-            .precomposedStringWithCanonicalMapping
-        guard !normalizedTerm.isEmpty else { return .notFound }
-        let postings = try postings(for: normalizedTerm)
-        let exact = postings.filter { ($0.flags & 3) != 0 }
-        return try result(for: exact.isEmpty ? postings : exact)
+        try result(for: selectedPostings(term))
+    }
+
+    /// Returns nil for a model opened without a companion and an empty array for an unknown term.
+    /// The filter annotates individual senses without removing alternative readings.
+    public func readings(for term: String, gloss: String? = nil, languageCodes: Set<String> = []) throws
+        -> [LexiconReading]?
+    {
+        guard let readingIndex else { return nil }
+        let normalized = gloss.map(Self.normalizedGloss)
+        return try selectedPostings(term).map { posting in
+            let values = try senses(forLexeme: posting.lexeme)
+            let first = Int(try uint32(inSection: 2, record: Int(posting.lexeme), stride: 16, field: 8))
+            let evidence = values.enumerated().map { position, value in
+                LexiconReading.Sense(
+                    value: value,
+                    matchesWholeGloss: value.glosses.contains {
+                        languageCodes.contains($0.languageCode) && Self.normalizedGloss($0.text) == normalized
+                    },
+                    cues: readingIndex.matchingCues(
+                        at: first + position, normalized: normalized, languages: languageCodes))
+            }
+            return LexiconReading(forms: readingIndex.forms(at: posting.index), senses: evidence)
+        }
     }
 
     /// Narrows exact term candidates to senses with an exact normalized gloss in an allowed language.
@@ -141,7 +170,17 @@ public final class LexiconModel: @unchecked Sendable {
 
     // MARK: - Private
 
-    private func result(for postings: [(lexeme: UInt32, flags: UInt8)]) throws -> LexiconModelLookupResult {
+    /// Shares the exact spelling and generated alias precedence across both query paths.
+    private func selectedPostings(_ term: String) throws -> [Posting] {
+        let normalizedTerm = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            .precomposedStringWithCanonicalMapping
+        guard !normalizedTerm.isEmpty else { return [] }
+        let postings = try postings(for: normalizedTerm)
+        let exact = postings.filter { ($0.flags & 3) != 0 }
+        return exact.isEmpty ? postings : exact
+    }
+
+    private func result(for postings: [Posting]) throws -> LexiconModelLookupResult {
         var matchedSenses: [LexiconModelSense] = []
         for posting in postings {
             matchedSenses.append(contentsOf: try senses(forLexeme: posting.lexeme))
@@ -157,7 +196,7 @@ public final class LexiconModel: @unchecked Sendable {
         }
     }
 
-    private func postings(for term: String) throws -> [(lexeme: UInt32, flags: UInt8)] {
+    private func postings(for term: String) throws -> [Posting] {
         var low = 0
         var high = counts[3]
         while low < high {
@@ -180,7 +219,7 @@ public final class LexiconModel: @unchecked Sendable {
             guard Int(lexeme) < counts[0], flags != 0, flags & ~7 == 0 else {
                 throw LexiconModelError.corruptArtifact("posting")
             }
-            return (lexeme, flags)
+            return (lexeme, flags, index)
         }
     }
 
@@ -269,7 +308,7 @@ public final class LexiconModel: @unchecked Sendable {
         return sections[section].offset + record * stride + field
     }
 
-    private static func normalizedGloss(_ value: String) -> String {
+    static func normalizedGloss(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
             .precomposedStringWithCanonicalMapping
             .folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
@@ -281,7 +320,7 @@ public final class LexiconModel: @unchecked Sendable {
         length % stride == 0 && length / stride == count
     }
 
-    private static func uint32(_ data: Data, at offset: Int) -> UInt32 {
+    static func uint32(_ data: Data, at offset: Int) -> UInt32 {
         (0..<4).reduce(0) { $0 | UInt32(data[offset + $1]) << UInt32($1 * 8) }
     }
 

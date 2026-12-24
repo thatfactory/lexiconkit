@@ -21,16 +21,19 @@ let package = Package(
         .visionOS(.v26),
     ],
     products: [
+        .library(name: "GermanLexicon", targets: ["GermanLexicon"]),
         .library(
             name: "LexiconKit",
             targets: ["LexiconKit"]
-        )
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/thatfactory/applogger", from: "1.1.1"),
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     ],
     targets: [
+        .target(name: "GermanLexicon", dependencies: ["LexiconKit"]),
+        .testTarget(name: "GermanLexiconTests", dependencies: ["GermanLexicon", "LexiconKit"]),
         .target(
             name: "LexiconKit",
             dependencies: [
