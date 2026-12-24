@@ -78,11 +78,20 @@ func initializeRepository(at root: URL) throws {
     try git("config", "user.name", "Agent", in: root)
 }
 
+func consumerInstructions(mcpSection: String) throws -> String {
+    let template = try String(
+        contentsOf: repositoryRoot.appendingPathComponent("Templates/AGENTS.md"), encoding: .utf8)
+    guard let start = template.range(of: "## MCP\n"), let end = template.range(of: "## Shared guidelines"),
+        start.lowerBound < end.lowerBound
+    else { throw TestFailure(description: "missing MCP section in template") }
+    return template.replacingCharacters(in: start.lowerBound..<end.lowerBound, with: mcpSection + "\n\n")
+}
+
 func createConsumerFixture(at root: URL, isPackage: Bool, readme: String? = nil) throws {
     try fileManager.createSymbolicLink(
         at: root.appendingPathComponent("AgentGuidelines"), withDestinationURL: repositoryRoot)
-    try fileManager.copyItem(
-        at: repositoryRoot.appendingPathComponent("Templates/AGENTS.md"),
+    try write(
+        consumerInstructions(mcpSection: "## MCP\n\nDecision: Skipped\nReason: Layout helpers require a live view."),
         to: root.appendingPathComponent("AGENTS.md"))
     try write("AgentGuidelines/** linguist-generated\n", to: root.appendingPathComponent(".gitattributes"))
     let skillParent = root.appendingPathComponent(".agents/skills")
@@ -124,6 +133,77 @@ func localization(_ value: String, state: String = "translated") -> String {
 }
 
 let tests: [(String, () throws -> Void)] = [
+    (
+        "Xcode skill fingerprint tolerates export field order and detects reference-only changes",
+        {
+            try withTemporaryDirectory { skill in
+                let entry = skill.appendingPathComponent("SKILL.md")
+                let reference = skill.appendingPathComponent("references/Verification.md")
+                let fields = ["name: fixture", "description: |\n  Verify the result.\n  Record the destination."]
+                let command = [script("Scripts/prepare_xcode_skill_import.swift"), "--fingerprint", skill.path]
+                try write("---\n" + fields.joined(separator: "\n") + "\n---\n# Fixture\n", to: entry)
+                try write("First revision.\n", to: reference)
+                let original = try run(command)
+                try require(original.succeeded, original.output)
+                try write("---\n" + fields.reversed().joined(separator: "\n") + "\n---\n# Fixture\n", to: entry)
+                let reordered = try run(command)
+                try require(reordered.succeeded && reordered.output == original.output, reordered.output)
+                try write("Second revision.\n", to: reference)
+                let changed = try run(command)
+                try require(changed.succeeded && changed.output != original.output, changed.output)
+            }
+        }
+    ),
+    (
+        "MCP decisions require one visible declaration and consistent local fields",
+        {
+            try withTemporaryDirectory { root in
+                try createConsumerFixture(at: root, isPackage: false)
+                let agents = root.appendingPathComponent("AGENTS.md")
+                let command = [script("Scripts/validate_consumer_setup.swift"), "--consumer-root", root.path]
+                let implemented = "## MCP\nDecision: Implements\nInterface: Reader registers lookup in Reader.swift."
+                let shared = "## MCP\nDecision: Shared\nInterface: Reader exposes this catalog through lookup."
+                let skipped = "## MCP\nDecision: Skipped\nReason: Layout helpers require a live view."
+                for section in [
+                    implemented, shared + "\nReason: A second server would duplicate lookup.",
+                    skipped + "\n~~~markdown\n\(implemented)\n~~~\n<!--\n\(shared)\n-->",
+                ] {
+                    try write(consumerInstructions(mcpSection: section), to: agents)
+                    let result = try run(command)
+                    try require(result.succeeded, result.output)
+                }
+                for section in [
+                    "", "<!--\n\(skipped)\n-->", "```md\n\(implemented)\n```", skipped + "\n" + skipped,
+                    "## MCP\nDecision: Planned", "## MCP\nDecision: Implements", shared,
+                    "## MCP\nDecision: Shared\nReason: Another server duplicates lookup.",
+                    "## MCP\nDecision: Skipped\n## Other\nReason: Belongs to another section.",
+                    "## MCP\nDecision: Skipped\nReason: <!-- hidden -->", "## MCP\nDecision: Skipped\nReason: N/A",
+                    "## MCP\nDecision: Implements\nInterface: <target>", skipped + "\nInterface: Reader.swift",
+                    implemented + "\nDecision: Skipped", skipped + "\nReason: Duplicate field.",
+                ] {
+                    try write(consumerInstructions(mcpSection: section), to: agents)
+                    let result = try run(command)
+                    try require(
+                        !result.succeeded && result.output.contains("consumer AGENTS.md: MCP"),
+                        "expected MCP rejection for \(section): \(result.output)")
+                }
+            }
+        }
+    ),
+    (
+        "central validator protects the static MCP audit and SDK check",
+        {
+            try withTemporaryDirectory { fixture in
+                try copyRepositoryFixture(to: fixture)
+                let skill = fixture.appendingPathComponent(".agents/skills/agent-guidelines-audit/SKILL.md")
+                let original = try String(contentsOf: skill, encoding: .utf8)
+                let link = "../../../Guidelines/MCP.md#latest-stable-sdk"
+                try write(original.replacingOccurrences(of: link, with: "../../../Guidelines/MCP.md"), to: skill)
+                let result = try run([fixture.appendingPathComponent("Scripts/validate_guidelines.swift").path])
+                try require(!result.succeeded && result.output.contains("missing MCP requirement"), result.output)
+            }
+        }
+    ),
     (
         "networking validator rejects missing policy and audit gates",
         {
@@ -185,7 +265,43 @@ let tests: [(String, () throws -> Void)] = [
         }
     ),
     (
-        "consumer validator requires dependency contract v2 and its standing approval",
+        "consumer validator requires exactly one current post-merge cleanup contract",
+        {
+            try withTemporaryDirectory { root in
+                try createConsumerFixture(at: root, isPackage: true)
+                let agents = root.appendingPathComponent("AGENTS.md")
+                let original = try String(contentsOf: agents, encoding: .utf8)
+                let command = [script("Scripts/validate_consumer_setup.swift"), "--consumer-root", root.path]
+                let baseline = try run(command)
+                try require(baseline.succeeded, baseline.output)
+
+                let begin = "<!-- BEGIN THATFACTORY POST-MERGE CLEANUP CONTRACT v1 -->"
+                let end = "<!-- END THATFACTORY POST-MERGE CLEANUP CONTRACT v1 -->"
+                guard let start = original.range(of: begin), let finish = original.range(of: end) else {
+                    throw TestFailure(description: "missing post-merge cleanup contract in template")
+                }
+                let range = start.lowerBound..<finish.upperBound
+                let block = String(original[range])
+                let stale = block.replacingOccurrences(of: "CONTRACT v1", with: "CONTRACT v0")
+                let weakened = block.replacingOccurrences(of: "verify that the local tip matches", with: "assume")
+                let cases = [
+                    ("missing", "", begin),
+                    ("stale", stale, begin),
+                    ("weakened", weakened, "post-merge cleanup contract does not match"),
+                    ("duplicate", block + "\n" + block, begin),
+                    ("mixed versions", block + "\n" + stale, "obsolete or duplicate post-merge cleanup contract"),
+                ]
+                for (name, replacement, diagnostic) in cases {
+                    try write(original.replacingCharacters(in: range, with: replacement), to: agents)
+                    let result = try run(command)
+                    try require(
+                        !result.succeeded && result.output.contains(diagnostic), "\(name): \(result.output)")
+                }
+            }
+        }
+    ),
+    (
+        "consumer validator requires dependency contract v3 and both standing approvals",
         {
             try withTemporaryDirectory { root in
                 try createConsumerFixture(at: root, isPackage: true)
@@ -196,15 +312,27 @@ let tests: [(String, () throws -> Void)] = [
                 try require(baseline.succeeded, baseline.output)
                 try write(
                     original.replacingOccurrences(
-                        of: "EXTERNAL DEPENDENCY CONTRACT v2", with: "EXTERNAL DEPENDENCY CONTRACT v1"),
+                        of: "EXTERNAL DEPENDENCY CONTRACT v3", with: "EXTERNAL DEPENDENCY CONTRACT v2"),
                     to: agents)
                 let stale = try run(command)
                 try require(!stale.succeeded, "stale dependency contract unexpectedly passed")
-                try require(stale.output.contains("EXTERNAL DEPENDENCY CONTRACT v2"), stale.output)
-                try write(original.replacingOccurrences(of: "narrow standing approval", with: "approval"), to: agents)
-                let drift = try run(command)
-                try require(!drift.succeeded, "changed standing approval unexpectedly passed")
-                try require(drift.output.contains("external-dependency contract does not match"), drift.output)
+                try require(stale.output.contains("EXTERNAL DEPENDENCY CONTRACT v3"), stale.output)
+                for rule in ["narrow standing approval", "Do not request separate owner approval"] {
+                    try write(original.replacingOccurrences(of: rule, with: "REMOVED"), to: agents)
+                    let drift = try run(command)
+                    try require(!drift.succeeded, "changed standing approval unexpectedly passed: \(rule)")
+                    try require(drift.output.contains("external-dependency contract does not match"), drift.output)
+                }
+                let obsolete = """
+                    <!-- BEGIN THATFACTORY EXTERNAL DEPENDENCY CONTRACT v2 -->
+                    Obsolete policy.
+                    <!-- END THATFACTORY EXTERNAL DEPENDENCY CONTRACT v2 -->
+                    """
+                try write(original + "\n" + obsolete, to: agents)
+                let mixed = try run(command)
+                try require(
+                    !mixed.succeeded && mixed.output.contains("obsolete or duplicate external dependency"),
+                    mixed.output)
             }
         }
     ),
@@ -506,12 +634,42 @@ let tests: [(String, () throws -> Void)] = [
                     "Missing, failed, or incomplete local review | Satisfied"
                 ),
                 (
+                    "Proceed without reinstalling", "Reinstall every time"
+                ),
+                (
+                    "Upgrade that installation through its owning package manager", "Use the other copy"
+                ),
+                (
+                    "Proceed only if the same installation now matches stable", "Proceed after any successful upgrade"
+                ),
+                (
+                    "Upgrade fails or the package manager lags | Report the blocker and keep the review pending",
+                    "Upgrade fails or the package manager lags | Proceed"
+                ),
+                (
+                    "Installation or stable release cannot be verified, or versions still differ | Report the blocker and keep the review pending",
+                    "Installation or stable release cannot be verified, or versions still differ | Proceed"
+                ),
+                ("installed version before and after any upgrade", "final version only"),
+                ("Repeat step 3 before retrying.", "If switching clients, select an already-current executable."),
+                (
+                    "Substitute CLI, version mismatch, or missing installation evidence | Pending",
+                    "Substitute CLI, version mismatch, or missing installation evidence | Satisfied"
+                ),
+                (
+                    "Model or effort differs from policy or lacks run evidence | Pending",
+                    "Model or effort differs from policy or lacks run evidence | Satisfied"
+                ),
+                (
                     "Review tied to a stale base or head without verified closure | Pending",
                     "Review tied to a stale base or head without verified closure | Satisfied"
                 ),
                 (
                     "Completed local review for the verified base and head with dispositioned findings | Satisfied when all blockers are cleared",
                     "Completed local review for the verified base and head with dispositioned findings | Pending"
+                ),
+                (
+                    "review_model=\"gpt-6.3-astra\"", "review_model=\"another-model\""
                 ),
                 (
                     "For `sha256`, use [local Codex review]",
@@ -549,15 +707,18 @@ let tests: [(String, () throws -> Void)] = [
                 try createConsumerFixture(at: consumer, isPackage: false)
                 let agents = consumer.appendingPathComponent("AGENTS.md")
                 let contents = try String(contentsOf: agents, encoding: .utf8)
-                let v2 = "THATFACTORY PR LIFECYCLE CONTRACT v2"
-                let v1 = "THATFACTORY PR LIFECYCLE CONTRACT v1"
+                let current = "THATFACTORY PR LIFECYCLE CONTRACT v6"
+                let previous = "THATFACTORY PR LIFECYCLE CONTRACT v5"
                 let obsolete =
-                    "<!-- BEGIN \(v1) -->\n## Pull Request Lifecycle\n\nObsolete policy.\n<!-- END \(v1) -->\n"
+                    "<!-- BEGIN \(previous) -->\n## Pull Request Lifecycle\n\nObsolete policy.\n<!-- END \(previous) -->\n"
                 let command = [script("Scripts/validate_consumer_setup.swift"), "--consumer-root", consumer.path]
                 let baseline = try run(command)
                 try require(baseline.succeeded, baseline.output)
                 let mutations = [
-                    (contents.replacingOccurrences(of: v2, with: v1), "expected exactly one '<!-- BEGIN \(v2) -->'"),
+                    (
+                        contents.replacingOccurrences(of: current, with: previous),
+                        "expected exactly one '<!-- BEGIN \(current) -->'"
+                    ),
                     (contents + "\n" + obsolete, "obsolete or duplicate pr lifecycle contract"),
                 ]
                 for (mutated, diagnostic) in mutations {
@@ -719,6 +880,82 @@ let tests: [(String, () throws -> Void)] = [
                     result.output.contains(
                         "missing package compiler policy explicit StrictConcurrency redundancy rule"), result.output
                 )
+            }
+        }
+    ),
+    (
+        "app name audit checks the built filename, short name and effective display name independently",
+        {
+            try withTemporaryDirectory { temporary in
+                let checker = script(".agents/skills/agent-guidelines-audit/scripts/check_app_name.swift")
+                let spaced = "Sample Notes"
+                let joined = "SampleNotes"
+                let app = temporary.appendingPathComponent("Sample Notes.app")
+                let flat = temporary.appendingPathComponent("SampleNotes.app")
+                let plist = app.appendingPathComponent("Contents/Info.plist")
+                func configure(_ file: URL, name: String, display: String? = nil) throws {
+                    var values = ["CFBundleName": name]
+                    values["CFBundleDisplayName"] = display
+                    try fileManager.createDirectory(
+                        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
+                    try data.write(to: file)
+                }
+
+                try configure(plist, name: spaced)
+                let fallback = try run([checker, app.path, spaced])
+                try require(
+                    fallback.succeeded && fallback.output.contains("CFBundleDisplayName = Sample Notes"),
+                    fallback.output)
+                try configure(plist, name: joined, display: spaced)
+                let wrongShort = try run([checker, app.path, spaced])
+                try require(!wrongShort.succeeded, wrongShort.output)
+                try configure(plist, name: spaced, display: joined)
+                let wrongDisplay = try run([checker, app.path, spaced])
+                try require(!wrongDisplay.succeeded, wrongDisplay.output)
+                try configure(plist, name: "Notes", display: spaced)
+                let shortened = try run([checker, app.path, spaced, "Notes"])
+                try require(shortened.succeeded, shortened.output)
+
+                let flatPlist = flat.appendingPathComponent("Info.plist")
+                try configure(flatPlist, name: spaced, display: spaced)
+                let wrongFile = try run([checker, flat.path, spaced])
+                try require(!wrongFile.succeeded && wrongFile.output.contains("SampleNotes.app"), wrongFile.output)
+                try configure(flatPlist, name: joined)
+                let branded = try run([checker, flat.path, joined])
+                try require(branded.succeeded, branded.output)
+                try write("invalid", to: flatPlist)
+                let malformed = try run([checker, flat.path, joined])
+                try require(!malformed.succeeded, malformed.output)
+            }
+        }
+    ),
+    (
+        "new Xcode project audit distinguishes JSON, legacy and invalid bundle layouts",
+        {
+            try withTemporaryDirectory { temporary in
+                let bundle = temporary.appendingPathComponent("Example App.xcodeproj")
+                let command = [
+                    script(".agents/skills/agent-guidelines-audit/scripts/check_xcode_project_format.swift"),
+                    bundle.path,
+                ]
+                let json = bundle.appendingPathComponent("project.xcproj")
+                let legacy = bundle.appendingPathComponent("project.pbxproj")
+                try fileManager.createDirectory(at: bundle, withIntermediateDirectories: true)
+                let missing = try run(command)
+                try require(missing.status == 1, missing.output)
+                try write("{}", to: legacy)
+                let old = try run(command)
+                try require(old.status == 2 && old.output.contains("project.pbxproj"), old.output)
+                try write("{}", to: json)
+                let both = try run(command)
+                try require(both.status == 1, both.output)
+                try fileManager.removeItem(at: legacy)
+                let current = try run(command)
+                try require(current.succeeded && current.output.contains("project.xcproj"), current.output)
+                try write("", to: json)
+                let empty = try run(command)
+                try require(empty.status == 1, empty.output)
             }
         }
     ),
@@ -892,9 +1129,33 @@ let tests: [(String, () throws -> Void)] = [
         }
     ),
     (
-        "repository validator rejects hosted review-policy drift and missing runner evidence",
+        "repository validator rejects CI/CD policy and audit drift",
         {
             let mutations = [
+                (
+                    "Guidelines/CICD.md",
+                    "Do not define `on.schedule` or cron entries",
+                    "Keep a fallback cron trigger",
+                    "missing GitHub cron prohibition"
+                ),
+                (
+                    "Guidelines/CICD.md",
+                    "Update the local scheduler",
+                    "Update only the workflow",
+                    "missing scheduler update requirement"
+                ),
+                (
+                    ".agents/skills/agent-guidelines-audit/SKILL.md",
+                    "compare the workflow and scheduler allowlist in both directions",
+                    "inspect only the workflow",
+                    "missing scheduler target reconciliation"
+                ),
+                (
+                    ".agents/skills/agent-guidelines-audit/SKILL.md",
+                    "Match the slot and receipt to the Actions run ID",
+                    "Check the latest successful run",
+                    "missing timer delivery evidence"
+                ),
                 (
                     "Guidelines/CICD.md",
                     "runs-on: [self-hosted, macOS]",
@@ -913,6 +1174,30 @@ let tests: [(String, () throws -> Void)] = [
                     "verify that CI is green",
                     "missing review-policy runner placement evidence"
                 ),
+                (
+                    ".agents/skills/agent-guidelines-audit/SKILL.md",
+                    "normal executable path, installed version before and after any upgrade",
+                    "final CLI version",
+                    "missing local CLI review evidence"
+                ),
+                (
+                    ".agents/skills/agent-guidelines-audit/SKILL.md",
+                    "session and review models were both `gpt-6.3-astra`",
+                    "session and review models were available",
+                    "missing local review model and effort audit"
+                ),
+                (
+                    ".agents/skills/agent-guidelines-audit/SKILL.md",
+                    "upgraded the same installation through its package manager",
+                    "selected another installation",
+                    "missing local CLI upgrade audit"
+                ),
+                (
+                    ".agents/skills/agent-guidelines-audit/SKILL.md",
+                    "failed upgrade, version mismatch or missing evidence keeps the review pending",
+                    "failed upgrade, version mismatch or missing evidence allows the review to pass",
+                    "missing local CLI audit stopping rule"
+                ),
             ]
             for (relativePath, original, replacement, diagnostic) in mutations {
                 try withTemporaryDirectory { temporary in
@@ -920,44 +1205,147 @@ let tests: [(String, () throws -> Void)] = [
                     try copyRepositoryFixture(to: fixture)
                     let file = fixture.appendingPathComponent(relativePath)
                     let contents = try String(contentsOf: file, encoding: .utf8)
-                    try require(contents.contains(original), "missing runner rule in \(relativePath)")
+                    try require(contents.contains(original), "missing CI/CD rule in \(relativePath)")
                     try write(contents.replacingOccurrences(of: original, with: replacement), to: file)
                     let result = try run([fixture.appendingPathComponent("Scripts/validate_guidelines.swift").path])
-                    try require(!result.succeeded, "review-policy runner drift unexpectedly passed in \(relativePath)")
+                    try require(!result.succeeded, "CI/CD drift unexpectedly passed in \(relativePath)")
                     try require(result.output.contains(diagnostic), result.output)
                 }
             }
         }
     ),
     (
-        "CI runner validator rejects literal hosted macOS selectors",
+        "runner validation binds exceptions to executing jobs and rejects undocumented placement",
         {
             try withTemporaryDirectory { repository in
-                let workflow = repository.appendingPathComponent(".github/workflows/ci.yml")
+                let workflows = repository.appendingPathComponent(".github/workflows")
+                let publish = workflows.appendingPathComponent("publish.yml")
+                let records = repository.appendingPathComponent(".github/hosted-runner-exceptions.json")
                 let command = [script("Scripts/validate_ci_runners.swift"), repository.path]
-                let workflowPrefix = "name: CI\non: push\njobs:\n  validate:\n"
-                let conforming = """
-                      runs-on: [self-hosted, macOS, ARM64] # macos-latest is a hosted label
-                      steps:
-                        - run: |
-                            printf 'Example follows\\n'
-                            runs-on: macos-latest
+                let prefix = "on: push\njobs:\n"
+                let jobs = """
+                      publish:
+                        runs-on: ubuntu-latest
+                      wait-for-candidate:
+                        runs-on: ubuntu-latest
                     """
-                try write(workflowPrefix + conforming + "\n", to: workflow)
-                let baseline = try run(command)
-                try require(baseline.succeeded, baseline.output)
-                let violations = [
-                    ("    runs-on: macos-latest", "macos-latest"),
-                    ("    runs-on: ['macos-26-intel']", "macos-26-intel"),
-                    ("    runs-on:\n      labels: xcode-27", "xcode-27"),
-                    ("    runs-on: >-\n      macos-15", "macos-15"),
-                ]
-                for (selector, label) in violations {
-                    try write(workflowPrefix + selector + "\n", to: workflow)
+                func check(_ diagnostics: [String] = []) throws {
                     let result = try run(command)
-                    try require(result.status == 1, "hosted macOS selector unexpectedly passed: \(selector)")
-                    try require(result.output.contains("hosted macOS runner label '\(label)'"), result.output)
+                    try require(result.succeeded == diagnostics.isEmpty, result.output)
+                    for text in diagnostics { try require(result.output.contains(text), result.output) }
                 }
+                let npm =
+                    #"{"reason":"npm trusted publishing requires hosted OIDC.","revisitWhen":"npm supports our runner."}"#
+                let wait =
+                    #"{"reason":"Polling would occupy the only Mac that validates the candidate.","revisitWhen":"Additional capacity is available."}"#
+                try write(prefix + jobs, to: publish)
+                try check(["job 'publish' needs", "job 'wait-for-candidate' needs"])
+                try write(#"{"publish.yml":{"publish":\#(npm)}}"#, to: records)
+                try check(["job 'wait-for-candidate' needs"])
+                try write(#"{"publish.yml":{"publish":\#(npm),"wait-for-candidate":\#(wait)}}"#, to: records)
+                try check()
+                try write(
+                    prefix + "  publish:\n    runs-on: windows-latest", to: workflows.appendingPathComponent("ci.yaml"))
+                try check(["ci.yaml: line 4: job 'publish' needs"])
+                try write(
+                    prefix + "  check:\n    uses: ./.github/workflows/publish.yml",
+                    to: workflows.appendingPathComponent("ci.yaml"))
+                try check()
+                try write(
+                    #"{"publish.yml":{"publish":{"reason":"  ","revisitWhen":""},"old":\#(wait)},"old.yml":{"publish":\#(npm)}}"#,
+                    to: records)
+                try check([
+                    "job 'publish' needs a nonempty", "unused hosted-runner exception for job 'old'",
+                    "unused exception workflow 'old.yml'",
+                ])
+                try write("{}", to: records)
+
+                let conforming = """
+                      'validate':
+                        "runs-on": [self-hosted, macOS, "${{ matrix.arch }}"] # ubuntu-latest
+                        steps:
+                          - run: |
+                              echo 'Example'
+                              runs-on: macos-latest
+                      group:
+                        runs-on:
+                          group: trusted
+                          labels:
+                            - self-hosted
+                            - macOS
+                      matrix-job:
+                        strategy:
+                          matrix:
+                            pool: [self-hosted]
+                        runs-on: ${{ matrix.pool }}
+                    """
+                try write(prefix + conforming, to: publish)
+                try check()
+                let mixed = conforming.replacingOccurrences(
+                    of: "pool: [self-hosted]", with: "pool: [self-hosted, ubuntu-latest]")
+                try write(prefix + mixed, to: publish)
+                try check(["job 'matrix-job' needs"])
+                let include = conforming.replacingOccurrences(
+                    of: "pool: [self-hosted]",
+                    with: "pool: [self-hosted]\n        include:\n          - pool: ubuntu-latest")
+                try write(prefix + include, to: publish)
+                try check(["job 'matrix-job' needs"])
+                for selector in [
+                    "macos-latest", "['macos-26-intel']", "\n      labels: xcode-27", ">-\n      macos-15",
+                    "${{ inputs.pool }}", "{group: larger-runners}",
+                ] {
+                    try write(prefix + "  validate:\n    runs-on: " + selector, to: publish)
+                    try check(["job 'validate' needs"])
+                }
+                try write(prefix + "  validate:\n    runs-on: self-hosted", to: publish)
+                try write(#"{"publish.yml":{"validate":\#(npm)}}"#, to: records)
+                try check(["unused hosted-runner exception for job 'validate'"])
+                try write("{ invalid", to: records)
+                try check(["CI runner validation failed"])
+            }
+        }
+    ),
+    (
+        "runner validation checks every job in pinned reusable workflows",
+        {
+            try withTemporaryDirectory { repository in
+                let sha = String(repeating: "a", count: 40)
+                let source = "org/tooling/.github/workflows"
+                let caller = repository.appendingPathComponent(".github/workflows/ci.yml")
+                let records = repository.appendingPathComponent(".github/hosted-runner-exceptions.json")
+                let gh = repository.appendingPathComponent("gh")
+                try write(
+                    """
+                    #!/bin/sh
+                    case "$6" in
+                      'repos/org/tooling/contents/.github/workflows/build.yml?ref=\(sha)')
+                        printf 'jobs:\\n  nested:\\n    uses: ./.github/workflows/publish.yml\\n' ;;
+                      'repos/org/tooling/contents/.github/workflows/publish.yml?ref=\(sha)')
+                        printf 'jobs:\\n  publish:\\n    runs-on: ubuntu-latest\\n' ;;
+                      *) exit 1 ;;
+                    esac
+                    """, to: gh)
+                try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh.path)
+                let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+                let command = [
+                    "env", "PATH=\(repository.path):\(path)", script("Scripts/validate_ci_runners.swift"),
+                    repository.path,
+                ]
+                try write("jobs:\n  call:\n    uses: \(source)/build.yml@\(sha)\n", to: caller)
+                let missing = try run(command)
+                try require(
+                    missing.output.contains("\(source)/publish.yml@\(sha): line 3: job 'publish' needs"), missing.output
+                )
+                try write(
+                    #"{"\#(source)/publish.yml@\#(sha)":{"publish":{"reason":"Requires hosted OIDC.","revisitWhen":"Provider supports self-hosting."}}}"#,
+                    to: records)
+                let allowed = try run(command)
+                try require(allowed.succeeded, allowed.output)
+                try write("jobs:\n  call:\n    uses: \(source)/other.yml@\(sha)\n", to: caller)
+                let unreadable = try run(command)
+                try require(
+                    !unreadable.succeeded && unreadable.output.contains("could not read pinned reusable workflow"),
+                    unreadable.output)
             }
         }
     ),
@@ -1426,8 +1814,9 @@ let tests: [(String, () throws -> Void)] = [
             try withTemporaryDirectory { root in
                 try fileManager.createSymbolicLink(
                     at: root.appendingPathComponent("AgentGuidelines"), withDestinationURL: repositoryRoot)
-                try fileManager.copyItem(
-                    at: repositoryRoot.appendingPathComponent("Templates/AGENTS.md"),
+                try write(
+                    consumerInstructions(
+                        mcpSection: "## MCP\nDecision: Implements\nInterface: CLI lists items in Tools.swift."),
                     to: root.appendingPathComponent("AGENTS.md"))
                 try write("AgentGuidelines/** linguist-generated\n", to: root.appendingPathComponent(".gitattributes"))
                 let skillParent = root.appendingPathComponent(".agents/skills")

@@ -2,6 +2,114 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.0.74] - 2026-12-24
+
+### Changed
+
+- External dependency contract v3 makes the standing approval for the official Swift MCP SDK and its required transitive dependencies explicit. For the MCP adapter and its tests, document the dependency without asking the owner again. The completion audit checks the resolved graph and target scope.
+- PR lifecycle contract v6 and review-policy revision 6 require `gpt-6.3-astra` for both the session and review models in local Codex reviews. The audit checks the model and reasoning effort (`high` by default or `xhigh` when warranted). Hosted review is unchanged.
+
+## [0.0.73] - 2026-12-23
+
+### Added
+
+- Require a local MCP decision in root `AGENTS.md` and validate its structure offline. The completion audit checks interface presence, shared coverage or a justified skip. Functional tests remain with each project.
+- Approve the official Swift SDK for MCP and its required dependencies for adapters and their tests. Verify each owner’s resolved version and revision against the latest stable release during the audit.
+
+## [0.0.72] - 2026-12-18
+
+### Added
+
+- Require the marked Post-merge cleanup contract v1 beside Task checkout in each full consumer's root `AGENTS.md`. The setup validator rejects missing, stale, modified or duplicate contracts.
+- Require the completion audit to verify each affected checkout after a merge, including squash-merge evidence, local branch removal and remote auto-deletion where enabled. Report blockers and preserve unverified work.
+
+## [0.0.71] - 2026-12-18
+
+### Changed
+
+- Require agents to upgrade the user's normal Codex CLI installation when it falls behind stable before a local review. Review-policy revision 5 disallows substitute executables and requires the path, installed version before and after any upgrade, stable tag and UTC verification time in the PR.
+- Update the completion audit to verify that the review ran with the normal installation and that any required upgrade succeeded.
+
+## [0.0.70] - 2026-12-16
+
+### Added
+
+- Link the new Figma MCP guide from the consumer agent template and visual verification workflow. Cover connection, focused design reads, reuse of semantic tokens without new Code Connect mappings and native SwiftUI state. Audit coverage is unchanged.
+
+## [0.0.69] - 2026-12-14
+
+### Added
+
+- Record all 15 skills from Xcode 27.3 (27C47). Add a Foundation Models guide and cover Siri tools, Siri evaluations and direct touch on Mac. Audit these capabilities only when a change affects supported behavior.
+
+### Changed
+
+- Require Swift Testing for new and existing UI automation. Audit migration across test plans and CI selections, retaining XCTest for `measure`-based performance tests.
+- Preserve saved App Intents contracts, keep snippet refreshes free of side effects and verify localized Siri metadata in the built app.
+- Clarify the scope of C bounds enforcement, effective security settings and selection of profiling evidence.
+
+## [0.0.68] - 2026-12-14
+
+### Added
+
+- Audit app icons, product names and macOS menu bar focus before committing or pushing application changes.
+- Keep icons optional. Use Icon Composer for supplied icons and reserve catalog fallbacks for unsupported platforms.
+- Accept SF Symbols in internal-only tool icons during audits. Block them for production apps and App Store uploads.
+- Check word spacing in visible names and the built `.app` filename, respecting explicit single-word branding. Add a Swift checker for built bundles.
+- Verify first-click menu access over another app on the desktop and in full screen, then confirm the main window comes forward and accepts keyboard input when opened.
+
+## [0.0.67] - 2026-12-14
+
+### Changed
+
+- Require JSON (`project.xcproj`) for every new Xcode project, including generated projects. Existing projects can retain `project.pbxproj` until migration is explicitly requested.
+- Check each new project's configuration file during the completion audit. Accept a legacy format only for a documented compatibility constraint.
+
+## [0.0.66] - 2026-12-13
+
+### Changed
+
+- Assign recurring triggers to the local scheduler. Keep workflow definitions and execution in GitHub Actions through `workflow_dispatch`. Update and deploy the scheduler when adding, changing or retiring scheduled work.
+- Extend the CI/CD audit to reject GitHub cron triggers, reconcile workflows with scheduler targets and verify that scheduled runs performed the expected work.
+
+## [0.0.65] - 2026-12-11
+
+### Changed
+
+- Require visual comparison with a supplied design or acceptance criteria before submitting meaningful UI changes for independent review. The completion audit checks the affected supported platforms, runtime interactions and evidence from corrected states alongside the normal automated tests.
+- Bring SDK declaration, availability, deprecation and concurrency checks together in the Xcode guide. Document the optional headless MCP workflow and how agents discover the capabilities of their active session.
+
+## [0.0.64] - 2026-12-11
+
+### Added
+
+- Add the `import-xcode-skills` maintainer skill, a versioned inventory of the 11 skills exported by Xcode 27.2 (27B52), and a map from each skill to the guides to review on the next import.
+- Add guides for live window resizing and iPhone Duo, App Intents system integration, and document-based SwiftUI apps. Feature adoption is optional. The consumer audit checks only the integrations and window configurations within the product’s supported or requested scope.
+
+### Changed
+
+- Diagram Codex's use of Xcode as an MCP provider and refine guidance for toolbar overflow, device targeting, translation context, C bounds safety and profiling.
+
+## [0.0.63] - 2026-12-11
+
+### Changed
+
+- Require the executable used for a local PR review to match OpenAI’s latest stable Codex CLI release at review start. Review-policy revision 4 and the completion audit require the installed version, upstream release, and check time in the PR record.
+
+## [0.0.62] - 2026-12-11
+
+### Changed
+
+- Pin local Codex PR reviews to GPT-6.2 Sol with High reasoning by default and optional Extra High. Review-policy revision 3 requires the observed model and effort in the PR record. The completion audit checks that evidence when a PR relies on local review.
+- Include a recommendation and its rationale when the guidelines update skill asks the owner to choose audit coverage.
+
+## [0.0.61] - 2026-12-11
+
+### Changed
+
+- Require a documented exception for each GitHub-hosted job. The runner validator checks the workflow filename, job ID, reason, and revisit condition. The completion audit verifies the reason, scope, and actual placement.
+- Document provider-mandated npm trusted publishing and a read-only wait that frees the only runner needed for validation. Consumers adopt enforcement by updating the review-policy action pin together with their exception records.
+
 ## [0.0.60] - 2026-12-10
 
 ### Added

@@ -186,7 +186,7 @@ let tests: [(String, () throws -> Void)] = [
         }
     ),
     (
-        "policy revision 2 replaces the legacy lifecycle in both formats and profiles",
+        "the current policy replaces the legacy lifecycle in both formats and profiles",
         {
             let fixture = try Fixture()
             defer { fixture.cleanup() }
@@ -209,11 +209,13 @@ let tests: [(String, () throws -> Void)] = [
                 let unchanged = try fixture.sync("check", consumer.root, profile: consumer.profile)
                 try require(unchanged.status == 0, unchanged.output)
             }
-            try write("2\n", fixture.repository.appendingPathComponent("ReviewPolicy/VERSION"))
+            let version = try read(sourceRoot.appendingPathComponent("ReviewPolicy/VERSION"))
+            let revision = version.trimmingCharacters(in: .whitespacesAndNewlines)
+            try write(version, fixture.repository.appendingPathComponent("ReviewPolicy/VERSION"))
             try write(fixture.canonical, fixture.repository.appendingPathComponent("ReviewPolicy/Policy.md"))
             _ = try git(["add", "."], at: fixture.repository)
-            _ = try git(["commit", "--quiet", "-m", "Policy two"], at: fixture.repository)
-            _ = try git(["tag", "codex-review-v2"], at: fixture.repository)
+            _ = try git(["commit", "--quiet", "-m", "Publish current policy"], at: fixture.repository)
+            _ = try git(["tag", "codex-review-v\(revision)"], at: fixture.repository)
             for consumer in consumers {
                 let stale = try fixture.sync("check", consumer.root, profile: consumer.profile)
                 try require(stale.status != 0, "old revision accepted")
@@ -224,6 +226,19 @@ let tests: [(String, () throws -> Void)] = [
 
                 let file = consumer.root.appendingPathComponent("AGENTS.md")
                 let installed = try read(file)
+                for rule in [
+                    "Explicitly select `gpt-6.3-astra` with `high` reasoning effort by default or `xhigh` when warranted",
+                    "normal persistent installation with `command -v codex`",
+                    "latest stable Codex CLI release",
+                    "If current, proceed without reinstalling",
+                    "upgrade that installation through its owning package manager",
+                    "resolve it again and verify an exact match",
+                    "Never substitute another installation",
+                    "executable path, installed version before and after any upgrade, stable release tag, and UTC verification time",
+                    "report the blocker and keep the review pending",
+                ] {
+                    try require(installed.contains(rule), "missing local CLI rule in \(consumer.profile): \(rule)")
+                }
                 try require(!installed.contains(Fixture.legacyLifecycle), "legacy contract survived the update")
                 try write(installed + "\n" + Fixture.legacyLifecycle + "\n", file)
                 let duplicated = try fixture.sync("check", consumer.root, profile: consumer.profile)

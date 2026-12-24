@@ -4,6 +4,13 @@ All notable changes to LexiconKit are documented here.
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-24
+
+### Added
+
+- Open an optional digest-bound reading companion and query attested form pairs, rarity and sense-specific number cues. Existing base lookups and whole-gloss matching are unchanged.
+- Use the independent `GermanLexicon` product to derive a definite article with explicit evidence, conditional hints and reasons for abstaining.
+
 ## 0.3.0 — 2026-09-21
 
 ### Added

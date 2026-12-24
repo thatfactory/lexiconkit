@@ -24,6 +24,10 @@ let localizationValidationScript = root.appendingPathComponent("Scripts/validate
 let consumerSetupScript = root.appendingPathComponent("Scripts/validate_consumer_setup.swift")
 let testRunner = root.appendingPathComponent("Tests/run_tests.swift")
 let auditSkill = root.appendingPathComponent(".agents/skills/agent-guidelines-audit/SKILL.md")
+let appNameScript = auditSkill.deletingLastPathComponent().appendingPathComponent("scripts/check_app_name.swift")
+let projectFormatScript = auditSkill.deletingLastPathComponent().appendingPathComponent(
+    "scripts/check_xcode_project_format.swift"
+)
 let markdownWrappingScript = root.appendingPathComponent(
     ".agents/skills/agent-guidelines-audit/scripts/check_markdown_wrapping.swift"
 )
@@ -239,6 +243,27 @@ func validateCatalog(_ errors: inout [String]) {
         if !contents.contains("](\(relative))") {
             errors.append("README.md: guideline is not cataloged: \(relative)")
         }
+    }
+}
+
+/// Checks that every skill in the latest reviewed export has a row in the coverage map.
+func validateXcodeSkillCoverage(_ errors: inout [String]) {
+    struct Inventory: Decodable {
+        let skills: [String: String]
+    }
+
+    guard let guide = readText(root.appendingPathComponent("Guidelines/Xcode/MCP.md"), errors: &errors) else { return }
+    do {
+        let data = try Data(contentsOf: root.appendingPathComponent("XcodeSkills/history.json"))
+        guard let latest = try JSONDecoder().decode([Inventory].self, from: data).last, !latest.skills.isEmpty else {
+            errors.append("XcodeSkills/history.json: missing reviewed export")
+            return
+        }
+        for name in latest.skills.keys.sorted() where !guide.contains("\n| `\(name)` | ") {
+            errors.append("Guidelines/Xcode/MCP.md: missing coverage row for \(name)")
+        }
+    } catch {
+        errors.append("XcodeSkills/history.json: \(error)")
     }
 }
 
@@ -517,6 +542,12 @@ func validateXcodeProjectSettingsGuideline(_ errors: inout [String]) {
     let required = [
         "https://developer.apple.com/documentation/xcode/build-settings-reference":
             "official Apple build-settings reference",
+        "Every new Xcode project must use the JSON configuration file `project.xcproj`": "new project format rule",
+        "Existing projects may keep `project.pbxproj`": "existing project format allowance",
+        "updating-your-xcode-project-configuration-file-format": "Apple project format reference",
+        "creating-your-app-icon-using-icon-composer": "Apple Icon Composer reference",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "primary app icon selection",
+        "PRODUCT_NAME": "built app name verification",
         "GCC_TREAT_WARNINGS_AS_ERRORS": "C and Objective-C warning policy",
         "MTL_TREAT_WARNINGS_AS_ERRORS": "Metal warning policy",
         "SWIFT_TREAT_WARNINGS_AS_ERRORS": "Swift warning policy",
@@ -692,10 +723,15 @@ func validateExternalDependencyPolicy(_ errors: inout [String]) {
     if let contents = readText(cicdGuideline, errors: &errors) {
         let required = [
             "## Tooling and automation": "CI/CD tooling policy section",
+            "## Local workflow scheduling": "local scheduling policy",
+            "Do not define `on.schedule` or cron entries": "GitHub cron prohibition",
+            "Expose scheduled work through `workflow_dispatch`": "scheduled workflow dispatch",
+            "Update the local scheduler": "scheduler update requirement",
             "## Private repository dependencies": "private repository dependency authentication section",
             "### Review policy runners": "required review-policy runner selection",
-            "Every GitHub Actions job that can run on macOS must use approved self-hosted macOS capacity":
+            "Every job that can run on macOS uses approved self-hosted macOS":
                 "self-hosted macOS requirement",
+            ".github/hosted-runner-exceptions.json": "job-specific exception record",
             "never approve untrusted fork workflows": "persistent runner fork protection",
             "every job it depends on through `needs`": "review-policy prerequisite coverage",
             "runs-on: [self-hosted, macOS]": "self-hosted aggregate check example",
@@ -734,9 +770,53 @@ func validateExternalDependencyPolicy(_ errors: inout [String]) {
         }
     }
     if let contents = readText(agentsTemplate, errors: &errors),
-        !contents.contains("BEGIN THATFACTORY EXTERNAL DEPENDENCY CONTRACT v2")
+        !contents.contains("BEGIN THATFACTORY EXTERNAL DEPENDENCY CONTRACT v3")
     {
         errors.append("Templates/AGENTS.md: missing external-dependency contract")
+    }
+}
+
+/// Keeps the MCP decision, offline validation and static completion audit connected.
+func validateMCPPolicy(_ errors: inout [String]) {
+    let requirements: [(URL, [String])] = [
+        (readme, ["[MCP interfaces](Guidelines/MCP.md)"]),
+        (
+            agentsTemplate,
+            [
+                "## MCP", "AgentGuidelines/Guidelines/MCP.md#repository-decision",
+                "AgentGuidelines/Guidelines/MCP.md#standing-dependency-approval",
+                "`modelcontextprotocol/swift-sdk`) and its required transitive dependencies",
+                "for the MCP adapter and its tests only. Do not request separate owner approval",
+            ]
+        ),
+        (developmentGuideline, ["MCP.md#standing-dependency-approval", "MCP.md#latest-stable-sdk"]),
+        (consumerSetupScript, ["validateMCPDecision(agents, errors: &errors)"]),
+        (
+            root.appendingPathComponent("Guidelines/MCP.md"),
+            [
+                "## Repository decision", "Decision: Implements", "Decision: Shared", "Decision: Skipped",
+                "## Standing dependency approval", "standing owner approval for the MCP adapter and its tests only",
+                "## Static audit", "Use static inspection only", "## Latest stable SDK",
+                "https://github.com/modelcontextprotocol/swift-sdk/releases/latest",
+                "Compare both the selected version and revision",
+            ]
+        ),
+        (
+            auditSkill,
+            [
+                "[MCP interface check](#audit-mcp-interfaces)", "## Audit MCP interfaces",
+                "../../../Guidelines/MCP.md#standing-dependency-approval",
+                "Accept documented in-scope use without asking for separate owner approval",
+                "../../../Guidelines/MCP.md#static-audit", "../../../Guidelines/MCP.md#latest-stable-sdk",
+                "unverified evidence block audit completion", "Require no runtime proof for this check",
+            ]
+        ),
+    ]
+    for (url, fragments) in requirements {
+        guard let contents = readText(url, errors: &errors) else { continue }
+        for fragment in fragments where !contents.contains(fragment) {
+            errors.append("\(relativePath(url)): missing MCP requirement: '\(fragment)'")
+        }
     }
 }
 
@@ -983,6 +1063,9 @@ func validateAuditSkill(_ errors: inout [String]) {
         "before claiming completion": "completion trigger",
         "git diff --check": "diff validation",
         "validate_consumer_setup.swift": "consumer integration validation",
+        "## Audit post-merge cleanup": "post-merge audit section",
+        "Guidelines/Development.md#post-merge-cleanup": "post-merge policy link",
+        "Missing evidence or a blocked cleanup prevents claiming completion": "cleanup completion gate",
         "Perform the mandatory [native-component and presentation decision check]": "mandatory native-component audit",
         "## Audit native components and presentation": "native-component audit section",
         "Guidelines/Swift/SwiftUI.md#native-components-and-presentation": "authoritative native-component policy link",
@@ -1010,8 +1093,22 @@ func validateAuditSkill(_ errors: inout [String]) {
         "new third-party dependency": "third-party dependency audit",
         "repository-owner approval": "third-party dependency approval gate",
         "no unresolved P0/P1 blocker remains": "Codex review stopping rule",
+        "normal executable path, installed version before and after any upgrade, stable release tag and UTC verification time":
+            "local CLI review evidence",
+        "upgraded the same installation through its package manager": "local CLI upgrade audit",
+        "session and review models were both `gpt-6.3-astra` with `high` effort by default or `xhigh`":
+            "local review model and effort audit",
+        "A substitute executable, failed upgrade, version mismatch or missing evidence keeps the review pending":
+            "local CLI audit stopping rule",
         "## Audit Xcode project settings": "Xcode project-settings audit",
         "Xcode/ProjectSettings.md": "shared Xcode project-settings guide reference",
+        "ProjectSettings.md#project-configuration-format": "new project format audit",
+        "ProjectSettings.md#app-icons": "app icon audit",
+        "ProjectSettings.md#app-names": "app name audit",
+        "check_app_name.swift": "built app name checker",
+        "UX.md#macos-menu-bar-focus": "macOS menu bar focus audit",
+        "check_xcode_project_format.swift": "Xcode project format checker",
+        "documented compatibility exception": "legacy project format exception check",
         "GCC_TREAT_WARNINGS_AS_ERRORS": "warnings-as-errors project audit",
         "SWIFT_UPCOMING_FEATURE_": "future-facing upcoming-feature audit",
         "SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor": "actor-isolation project audit",
@@ -1037,9 +1134,14 @@ func validateAuditSkill(_ errors: inout [String]) {
         "git ls-files": "tracked-file safety check",
         "CocoaPods or Carthage": "forbidden package-manager audit",
         "Guidelines/CICD.md": "shared CI/CD guide reference",
+        "## Audit local workflow scheduling": "local scheduling audit",
+        "Guidelines/CICD.md#local-workflow-scheduling": "canonical scheduling guidance",
+        "compare the workflow and scheduler allowlist in both directions": "scheduler target reconciliation",
+        "Match the slot and receipt to the Actions run ID": "timer delivery evidence",
         "## Audit macOS runner placement": "macOS runner audit",
         "Guidelines/CICD.md#macos-runner-selection": "canonical macOS runner guidance",
-        "Scripts/validate_ci_runners.swift": "literal hosted macOS selector audit",
+        "Scripts/validate_ci_runners.swift": "runner validation command",
+        ".github/hosted-runner-exceptions.json": "hosted job exception audit",
         "every transitive `needs` dependency": "review-policy runner dependency audit",
         "verify the actual runner assignment": "review-policy runner placement evidence",
         "missing runner evidence at the applicable stage blocks this audit": "runner audit stopping rule",
@@ -1067,6 +1169,8 @@ func validateAuditSkill(_ errors: inout [String]) {
         errors.append(".agents/skills/agent-guidelines-audit/SKILL.md: missing package feature audit '\(feature)'")
     }
     validateExecutable(markdownWrappingScript, description: "Markdown wrapping checker", errors: &errors)
+    validateExecutable(projectFormatScript, description: "Xcode project format checker", errors: &errors)
+    validateExecutable(appNameScript, description: "built app name checker", errors: &errors)
     validateExecutable(stringCatalogInspectionScript, description: "String Catalog inspection checker", errors: &errors)
     if let development = readText(developmentGuideline, errors: &errors),
         !development.contains("$agent-guidelines-audit")
@@ -1076,8 +1180,10 @@ func validateAuditSkill(_ errors: inout [String]) {
     if let template = readText(agentsTemplate, errors: &errors) {
         let requiredTemplateValues = [
             "AgentGuidelines/Guidelines/Development.md": "Development.md pointer",
+            "BEGIN THATFACTORY POST-MERGE CLEANUP CONTRACT v1": "post-merge cleanup contract",
+            "the local tip matches the final PR head": "squash merge verification",
             "BEGIN THATFACTORY DOCUMENTATION MAINTENANCE CONTRACT v1": "documentation-maintenance contract",
-            "BEGIN THATFACTORY EXTERNAL DEPENDENCY CONTRACT v2": "external-dependency contract",
+            "BEGIN THATFACTORY EXTERNAL DEPENDENCY CONTRACT v3": "external-dependency contract",
             "BEGIN THATFACTORY RUNTIME OBSERVABILITY CONTRACT v1": "runtime-observability contract",
             "AgentGuidelines/Guidelines/Documentation.md": "Documentation.md pointer",
             "## Stack": "Stack section",
@@ -1110,7 +1216,12 @@ func validateCodexReviewEvidence(_ errors: inout [String]) {
         "`git status --porcelain=v1`",
         "verify `git rev-parse HEAD` matches the PR's full head commit ID",
         "confirm the fetched ref resolves to the same base commit",
-        "`codex review --base refs/remotes/origin/main`",
+        "gh api repos/openai/codex/releases/latest --jq .tag_name",
+        "Never switch installations, download a temporary executable, use a one-off package runner, override `PATH`",
+        "verified executable path, installed version before and after any upgrade, stable release tag, and UTC verification time",
+        "\"$codex_path\" review -c 'model=\"gpt-6.3-astra\"' -c 'review_model=\"gpt-6.3-astra\"'",
+        "Do not retry with another model.",
+        "-c 'model_reasoning_effort=\"high\"' --base refs/remotes/origin/main",
         "full base and head commit IDs, outcome, and P0/P1 dispositions",
         "codex_review_configuration = enabled | disabled | unknown",
         "codex_review_execution = not_started | scheduled | processing | completed",
@@ -1133,12 +1244,22 @@ func validateCodexReviewEvidence(_ errors: inout [String]) {
     for concept in required where !guide.contains(concept) {
         errors.append("Guidelines/GitHub/PullRequests.md: missing Codex review evidence rule: \(concept)")
     }
+    for forbidden in ["select an already-current executable", "If switching clients"] where guide.contains(forbidden) {
+        errors.append("Guidelines/GitHub/PullRequests.md: obsolete local Codex review alternative: \(forbidden)")
+    }
     for forbidden in ["No review yet means pending", "Wait for the configured Codex review to finish"]
     where guide.contains(forbidden) {
         errors.append("Guidelines/GitHub/PullRequests.md: unconditional Codex review gate: \(forbidden)")
     }
     let outcomes = [
         "Missing, failed, or incomplete local review | Pending",
+        "Installed version matches stable | Proceed without reinstalling",
+        "Installed version is behind, even if another copy is current | Upgrade that installation through its owning package manager",
+        "Upgrade succeeds | Repeat `codex_path=$(command -v codex)` and `\"$codex_path\" --version`. Proceed only if the same installation now matches stable",
+        "Upgrade fails or the package manager lags | Report the blocker and keep the review pending",
+        "Installation or stable release cannot be verified, or versions still differ | Report the blocker and keep the review pending",
+        "Substitute CLI, version mismatch, or missing installation evidence | Pending",
+        "Model or effort differs from policy or lacks run evidence | Pending",
         "Review tied to a stale base or head without verified closure | Pending",
         "Completed local review for the verified base and head with dispositioned findings | Satisfied when all blockers are cleared",
         "Enabled with a current-head processing signal | `processing` | Pending",
@@ -1242,6 +1363,7 @@ func main() -> Int32 {
     var errors: [String] = []
     validateLinks(&errors)
     validateCatalog(&errors)
+    validateXcodeSkillCoverage(&errors)
     validateVersion(&errors)
     validateReadmeContract(&errors)
     validatePublicContent(&errors)
@@ -1258,6 +1380,7 @@ func main() -> Int32 {
     validatePackageCompilerSettingsGuideline(&errors)
     validatePackageLoggingPolicy(&errors)
     validateExternalDependencyPolicy(&errors)
+    validateMCPPolicy(&errors)
     validateNetworkingPolicy(&errors)
     validateSwiftUIFirstPolicy(&errors)
     validateNativeComponentPolicy(&errors)

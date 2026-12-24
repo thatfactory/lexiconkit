@@ -46,6 +46,23 @@ let result = try model.matchSense(
 )
 ```
 
+## Surface forms and German articles
+
+Pass an optional companion to retrieve source case and number in groups by lexeme. This opt-in path verifies the base digest, companion integrity and posting layout at open. Pin the companion checksum from the producer report during installation. A checksum supplied by a file alone cannot authenticate its origin. Keep both files immutable while mapped.
+
+```swift
+import GermanLexicon
+import LexiconKit
+
+let model = try LexiconModel(contentsOf: modelURL, manifestURL: manifestURL, readingsURL: companionURL)
+if let groups = try model.readings(for: term, gloss: gloss, languageCodes: ["pt", "en"]) {
+    let result = GermanArticle.resolve(groups, filterByGloss: true, standaloneNominative: true)
+    // Inspect result.status, candidateIndices and feature sources before using result.article.
+}
+```
+
+The independent `GermanLexicon` product applies German definite article rules. The reader remains language-neutral. Omitting the companion yields nil readings. An unknown term yields an empty list with the companion. A missing or corrupt explicitly selected companion throws during initialization. Empty forms supply no evidence. Reviewed cues are language-tagged, sense-specific translations with number. They leave `matchSense` unchanged. Restrict results by a gloss only when one was supplied. Case and number hints constrain attested forms. A standalone display convention can select nominative once number is known. Keep learner overrides separate from source evidence.
+
 ## Documentation
 
 API documentation is published with DocC after a GitHub release. See the [LexiconKit documentation](https://thatfactory.github.io/lexiconkit/documentation/lexiconkit/).
