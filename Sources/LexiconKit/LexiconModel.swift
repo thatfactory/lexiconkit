@@ -8,11 +8,17 @@ public final class LexiconModel: @unchecked Sendable {
 
     private typealias Posting = (lexeme: UInt32, flags: UInt8, index: Int)
     private let readingIndex: ReadingIndex?
+    private let verification: VerificationIndex?
+
+    /// Whether this open validated the optional multilingual proof table.
+    public var hasVerification: Bool { verification != nil }
+
     private let equivalents: EquivalenceIndex?
 
     /// Indicates that a complete optional index was supplied and validated.
     public var hasEquivalents: Bool { equivalents != nil }
 
+    private let referencePrefix: String
     private let counts: [Int]
     private let data: Data
     private let sections: [(offset: Int, length: Int)]
@@ -38,8 +44,18 @@ public final class LexiconModel: @unchecked Sendable {
     }
 
     /// Opens an optional version-one equivalence index. It requires the exact base and reading companion.
-    public init(
+    public convenience init(
         contentsOf modelURL: URL, manifestURL: URL, readingsURL: URL?, equivalentsDirectory: URL?
+    ) throws {
+        try self.init(
+            contentsOf: modelURL, manifestURL: manifestURL, readingsURL: readingsURL,
+            equivalentsDirectory: equivalentsDirectory, verificationDirectory: nil, verificationManifestSHA256: nil)
+    }
+
+    /// Opens a separately trusted format 2 pack. Supply the directory and its external manifest pin together.
+    public init(
+        contentsOf modelURL: URL, manifestURL: URL, readingsURL: URL?, equivalentsDirectory: URL?,
+        verificationDirectory: URL?, verificationManifestSHA256: String?
     ) throws {
         do {
             let manifest = try JSONDecoder().decode(
@@ -95,12 +111,26 @@ public final class LexiconModel: @unchecked Sendable {
                 try ReadingIndex(
                     url: $0, base: data, digest: manifest.artifact.sha256, postings: counts[4], senses: counts[1])
             }
+            self.referencePrefix =
+                manifest.artifact.sha256 == "153825e5dca6d5fd23e2079bba303cad31418dafd76d59398d06f86ed6825c92"
+                ? "v4" : manifest.artifact.sha256
             self.counts = counts
             self.data = data
             self.languageCode = manifest.languageCode
             self.modelVersion = Int(modelVersion)
             self.schemaVersion = Int(schemaVersion)
             self.sections = sections
+            if let verificationDirectory, let verificationManifestSHA256, let readingIndex {
+                self.verification = try VerificationIndex(
+                    directory: verificationDirectory, pin: verificationManifestSHA256,
+                    base: manifest.artifact.sha256, lock: manifest.sourceLockSHA256,
+                    normalization: manifest.normalizationVersion, readings: readingIndex.bytes)
+            } else {
+                guard verificationDirectory == nil, verificationManifestSHA256 == nil else {
+                    throw LexiconModelError.corruptArtifact("verification-pair")
+                }
+                self.verification = nil
+            }
             if let equivalentsDirectory {
                 guard let readingIndex else {
                     throw LexiconModelError.corruptArtifact("equivalent-readings")
@@ -110,13 +140,37 @@ public final class LexiconModel: @unchecked Sendable {
                     normalization: manifest.normalizationVersion, readings: readingIndex.bytes)
                 self.equivalents = index
                 try validateAnchors(index)
-                LexiconLogging.emit(.openedWithEquivalents)
             } else {
                 self.equivalents = nil
-                LexiconLogging.emit(readingIndex == nil ? .opened : .openedWithReadings)
+            }
+            if let verification {
+                for (offset, rows) in verification.rows {
+                    guard let head = rows.first?.lexemeIndex, (0..<counts[0]).contains(head),
+                        (0..<counts[1]).contains(offset),
+                        let identifier = UInt32(exactly: head)
+                    else { throw LexiconModelError.corruptArtifact("verification-offset") }
+                    let start = Int(try uint32(inSection: 2, record: head, stride: 16, field: 8))
+                    let senses = try senses(forLexeme: identifier)
+                    guard senses.indices.contains(offset - start) else {
+                        throw LexiconModelError.corruptArtifact("verification-offset")
+                    }
+                    let sense = senses[offset - start]
+                    guard sense.partOfSpeech == .noun,
+                        rows.allSatisfy({ row in
+                            row.lexemeIndex == head && row.lemma == sense.lemma
+                                && sense.glosses.contains { $0.languageCode == "en" && $0.text == row.englishGloss }
+                        })
+                    else { throw LexiconModelError.corruptArtifact("verification-anchor") }
+                }
+                LexiconLogging.emit(.verificationOpened)
+            } else {
+                LexiconLogging.emit(
+                    equivalents != nil ? .openedWithEquivalents : (readingIndex == nil ? .opened : .openedWithReadings))
             }
         } catch {
-            LexiconLogging.emit(equivalentsDirectory == nil ? .failed : .equivalentsFailed)
+            LexiconLogging.emit(
+                verificationDirectory != nil
+                    ? .verificationFailed : (equivalentsDirectory == nil ? .failed : .equivalentsFailed))
             throw error
         }
     }
@@ -159,14 +213,19 @@ public final class LexiconModel: @unchecked Sendable {
             let values = try senses(forLexeme: posting.lexeme)
             let first = Int(try uint32(inSection: 2, record: Int(posting.lexeme), stride: 16, field: 8))
             let evidence = values.enumerated().map { position, value in
-                LexiconReading.Sense(
+                let rows = verification?.rows[first + position] ?? []
+                let cues = readingIndex.matchingCues(
+                    at: first + position, normalized: normalized, languages: languageCodes)
+                return LexiconReading.Sense(
                     value: value,
                     matchesWholeGloss: value.glosses.contains {
                         languageCodes.contains($0.languageCode) && Self.normalizedGloss($0.text) == normalized
                     },
-                    cues: readingIndex.matchingCues(
-                        at: first + position, normalized: normalized, languages: languageCodes),
-                    equivalents: equivalents?.rows[first + position]?.map(\.evidence) ?? [])
+                    cues: cues.map(\.element),
+                    equivalents: equivalents?.rows[first + position]?.map(\.evidence) ?? [],
+                    reference: "\(referencePrefix):\(first+position)",
+                    cueOffsets: cues.map(\.offset), verification: rows,
+                    contextCues: rows.first.flatMap { verification?.cues[$0.canonicalReference] } ?? [])
             }
             return LexiconReading(forms: readingIndex.forms(at: posting.index), senses: evidence)
         }

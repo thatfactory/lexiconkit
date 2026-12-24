@@ -35,6 +35,7 @@ struct PluralCoverageTests {
         #expect(counts.rareOnly == 147)
         #expect(counts.generic == 7_267)
         #expect(counts.brazilian == 79)
+        #expect(counts.overlap == 52)
     }
 
     /// Compare the same spelling cohort with a chosen optional distribution, preserving all strict outcomes.
@@ -46,9 +47,11 @@ struct PluralCoverageTests {
         let companion = root.appending(path: "German.readings")
         let data = try pinned(base, sha256: "153825e5dca6d5fd23e2079bba303cad31418dafd76d59398d06f86ed6825c92")
         let readings = try pinned(companion, sha256: "53c733e3bd0e46515d368f965d91da6ca589036526d710df67df85a52d108995")
+        let additional = ProcessInfo.processInfo.environment["VERIFICATION_DIRECTORY"].map { URL(filePath: $0) }
         let model = try LexiconModel(
             contentsOf: base, manifestURL: root.appending(path: "manifest.json"), readingsURL: companion,
-            equivalentsDirectory: directory)
+            equivalentsDirectory: directory, verificationDirectory: additional,
+            verificationManifestSHA256: ProcessInfo.processInfo.environment["VERIFICATION_SHA256"])
         let counts = try census(data, readings, model)
         print("Indexed coverage", String(decoding: try JSONEncoder().encode(counts), as: UTF8.self))
         #expect(model.hasEquivalents)
@@ -57,6 +60,7 @@ struct PluralCoverageTests {
         #expect(counts.portuguese == 7_294)
         #expect(counts.generic == 7_267)
         #expect(counts.brazilian == 79)
+        #expect(counts.overlap == 52)
         #expect(counts.resolved == 30_982)
         #expect(counts.competing == 17_896)
         #expect(counts.incomplete == 3_857)
@@ -89,6 +93,7 @@ struct PluralCoverageTests {
         let keys = integer(data, at: 152)
         let masks = integer(readings, at: 12)
         var counts = Counts()
+        var lemmas = Set<String>()
         for index in 0..<integer(data, at: 48) {
             let key = keys + index * 12
             let first = integer(data, at: key + 4)
@@ -106,13 +111,24 @@ struct PluralCoverageTests {
             let endByte = start + integer(data, at: record + 4)
             let spelling = String(decoding: data[start..<endByte], as: UTF8.self)
             let groups = try model.readings(for: spelling) ?? []
+            for group in groups
+            where group.forms.contains(where: { $0.number == .plural && $0.grammaticalCase == .nominative }) {
+                lemmas.formUnion(group.senses.map(\.value.lemma))
+            }
             counts.record(groups)
         }
+        counts.distinctLemmas = lemmas.count
         return counts
     }
 
     /// Measures evidence on the qualifying heads and decisions across all competing heads.
     private struct Counts: Encodable {
+        var overlap = 0
+        var reviewedBrazilian = 0
+        var newBrazilian = 0
+        var newExplicit = 0
+        var missingPortuguese = 0
+        var distinctLemmas = 0
         var spellings = 0
         var resolved = 0
         var competing = 0
@@ -149,6 +165,16 @@ struct PluralCoverageTests {
             brazilian += languages.contains("pt-BR") ? 1 : 0
             let equivalents = Set(
                 relevant.flatMap(\.senses).flatMap(\.equivalents).filter { $0.number == nil }.map(\.languageCode))
+            let rows = relevant.flatMap(\.senses).flatMap(\.verification)
+            let regions = Set(rows.map(\.region))
+            overlap += languages.isSuperset(of: ["pt", "pt-BR"]) ? 1 : 0
+            reviewedBrazilian += regions.contains("reviewedForBrazil") ? 1 : 0
+            if !languages.union(equivalents).contains("pt-BR") {
+                newBrazilian += regions.isDisjoint(with: ["reviewedForBrazil", "explicitBR"]) ? 0 : 1
+                newExplicit += regions.contains("explicitBR") ? 1 : 0
+            }
+            missingPortuguese +=
+                languages.union(equivalents).union(rows.map(\.languageCode)).isDisjoint(with: ["pt", "pt-BR"]) ? 1 : 0
             let additional = equivalents.subtracting(languages)
             equivalentSpellings += equivalents.isEmpty ? 0 : 1
             additionalEnglish += additional.contains("en") ? 1 : 0

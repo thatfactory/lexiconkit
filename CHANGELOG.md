@@ -4,6 +4,12 @@ All notable changes to LexiconKit are documented here.
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-24
+
+### Added
+
+- Added optional verification pack validation and an opt-in GermanVerification API for regional evidence, independent grammar, compatible forms, competing meanings and bounded example controls. Existing interpretation policies retain their behavior.
+
 ## 0.6.0 — 2026-12-24
 
 ### Added

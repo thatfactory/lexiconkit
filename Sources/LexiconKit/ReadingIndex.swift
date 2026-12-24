@@ -70,7 +70,11 @@ struct ReadingIndex {
     }
 
     /// Restricts reviewed evidence to the exact sense and language selection.
-    func matchingCues(at sense: Int, normalized: String?, languages: Set<String>) -> [LexiconReading.Cue] {
-        (cues[sense] ?? []).filter { languages.contains($0.languageCode) && $0.text == normalized }
+    func matchingCues(at sense: Int, normalized: String?, languages: Set<String>) -> [(
+        offset: Int, element: LexiconReading.Cue
+    )] {
+        (cues[sense] ?? []).enumerated().filter {
+            languages.contains($0.element.languageCode) && $0.element.text == normalized
+        }
     }
 }

@@ -60,7 +60,17 @@ public struct LexiconReading: Equatable, Sendable {
         public let matchesWholeGloss: Bool
         public let cues: [Cue]
 
+        package let cueOffsets: [Int]
+        package let reference: String?
+        package let verification: [VerificationIndex.Row]
+        package let contextCues: [VerificationIndex.Cue]
         package let equivalents: [Equivalent]
+
+        /// Resource metadata is separate from the public reading value.
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.value == rhs.value && lhs.matchesWholeGloss == rhs.matchesWholeGloss && lhs.cues == rhs.cues
+                && lhs.equivalents == rhs.equivalents
+        }
 
         /// Associates filter results with their originating sense.
         public init(value: LexiconModelSense, matchesWholeGloss: Bool = false, cues: [Cue] = []) {
@@ -68,7 +78,15 @@ public struct LexiconReading: Equatable, Sendable {
         }
 
         /// Preserves optional rows for downstream adjudication without treating them as whole glosses.
-        package init(value: LexiconModelSense, matchesWholeGloss: Bool, cues: [Cue], equivalents: [Equivalent]) {
+        package init(
+            value: LexiconModelSense, matchesWholeGloss: Bool, cues: [Cue], equivalents: [Equivalent],
+            reference: String? = nil, cueOffsets: [Int]? = nil,
+            verification: [VerificationIndex.Row] = [], contextCues: [VerificationIndex.Cue] = []
+        ) {
+            self.cueOffsets = cueOffsets ?? Array(cues.indices)
+            self.reference = reference
+            self.verification = verification
+            self.contextCues = contextCues
             self.equivalents = equivalents
             self.value = value
             self.matchesWholeGloss = matchesWholeGloss

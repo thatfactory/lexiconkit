@@ -6,6 +6,8 @@ import Testing
 struct LexiconModelTests {
     /// Checks both successful modes and the common failure boundary.
     @Test func modelEventsExposeOnlyFixedLifecycleOutcomes() {
+        #expect(LexiconLogging.Event.verificationFailed.message == "📖 Verification pack open failed")
+        #expect(LexiconLogging.Event.verificationOpened.message == "📖 Verification pack opened")
         #expect(LexiconLogging.Event.equivalentsFailed.message == "📖 Lexicon model open with equivalents failed")
         #expect(LexiconLogging.Event.openedWithEquivalents.message == "📖 Lexicon model opened with equivalents")
         #expect(LexiconLogging.Event.failed.message == "📖 Lexicon model open failed")
