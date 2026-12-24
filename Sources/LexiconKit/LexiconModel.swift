@@ -308,7 +308,7 @@ public final class LexiconModel: @unchecked Sendable {
         return sections[section].offset + record * stride + field
     }
 
-    static func normalizedGloss(_ value: String) -> String {
+    package static func normalizedGloss(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
             .precomposedStringWithCanonicalMapping
             .folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))

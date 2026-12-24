@@ -47,16 +47,40 @@ public struct GermanArticle: Equatable, Sendable {
         numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
         standaloneNominative: Bool = false
     ) -> Self {
-        guard !readings.isEmpty else { return abstain(.unknown, .noTerm) }
+        evaluate(
+            readings, filterByGloss: filterByGloss, selected: nil, nativeNumber: nil,
+            numberHint: numberHint, caseHint: caseHint, standaloneNominative: standaloneNominative)
+    }
+
+    /// Shares form pair filtering with the independent interpretation without changing the strict policy.
+    static func evaluate(
+        _ readings: [LexiconReading], filterByGloss: Bool, selected: Set<Int>?, nativeNumber: LexiconReading.Number?,
+        numberHint: LexiconReading.Number?, caseHint: LexiconReading.Case?, standaloneNominative: Bool
+    ) -> Self {
+        guard !readings.isEmpty else {
+            return abstain(.unknown, .noTerm)
+        }
         guard !standaloneNominative || caseHint == nil || caseHint == .nominative else {
             return abstain(.conflict, .conflictingConvention)
         }
         let candidates = readings.flatMap { reading in
             reading.senses.map { (sense: $0, forms: reading.forms) }
-        }.enumerated().filter { _, item in
-            !filterByGloss || item.sense.matchesWholeGloss || !item.sense.cues.isEmpty
+        }.enumerated().filter { index, item in
+            selected?.contains(index) ?? (!filterByGloss || item.sense.matchesWholeGloss || !item.sense.cues.isEmpty)
         }
-        guard !candidates.isEmpty else { return abstain(.unknown, .noGlossEvidence) }
+        guard !candidates.isEmpty else {
+            return abstain(.unknown, .noGlossEvidence)
+        }
+        if let nativeNumber {
+            let nouns = candidates.filter { $0.element.sense.value.partOfSpeech == .noun }
+            if !nouns.isEmpty
+                && nouns.allSatisfy({
+                    !$0.element.forms.isEmpty && !$0.element.forms.contains { $0.number == nativeNumber }
+                })
+            {
+                return abstain(.conflict, .conflictingNumber)
+            }
+        }
         var supported: [Candidate] = []
         var conflictingNumber = false
         for (index, item) in candidates {
@@ -70,6 +94,7 @@ public struct GermanArticle: Equatable, Sendable {
             }
             for form in item.forms
             where (cues.isEmpty || cues.contains(form.number))
+                && (nativeNumber == nil || form.number == nativeNumber)
                 && (numberHint == nil || form.number == numberHint)
                 && (caseHint == nil || form.grammaticalCase == caseHint)
             {
@@ -91,8 +116,15 @@ public struct GermanArticle: Equatable, Sendable {
         let grammaticalCase = cases.count == 1 ? cases.first : nil
         let articles = Set(supported.map(\.article))
         let article = number != nil && grammaticalCase != nil && articles.count == 1 ? articles.first ?? nil : nil
-        let source: Source =
-            supported.allSatisfy(\.hasCue) ? .reviewedTranslation : (numberHint == nil ? .sourceForm : .callerHint)
+        let source: Source?
+        if supported.allSatisfy(\.hasCue) {
+            source = .reviewedTranslation
+        } else if numberHint != nil {
+            source = .callerHint
+        } else {
+            // GermanInterpretation supplies native provenance outside the original strict source vocabulary.
+            source = nativeNumber == nil ? .sourceForm : nil
+        }
         let caseSource: Source = useDisplay ? .displayConvention : (caseHint == nil ? .sourceForm : .callerHint)
         let unknownGender = articles.contains(nil) && number == .singular && grammaticalCase != nil
         return Self(
@@ -103,14 +135,16 @@ public struct GermanArticle: Equatable, Sendable {
             grammaticalCase: grammaticalCase, caseSource: grammaticalCase == nil ? nil : caseSource, article: article)
     }
 
-    // MARK: - Private
+    // MARK: - Abstention
 
     /// Withholds all derived claims when evidence is unavailable or incompatible.
-    private static func abstain(_ status: Status, _ reason: Reason) -> Self {
+    static func abstain(_ status: Status, _ reason: Reason) -> Self {
         Self(
             status: status, reason: reason, candidateIndices: [], number: nil, numberSource: nil,
             grammaticalCase: nil, caseSource: nil, article: nil)
     }
+
+    // MARK: - Private
 
     /// One surviving source form paired with a candidate lemma gender.
     private struct Candidate {
