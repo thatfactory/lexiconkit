@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   swift-format:
-    if: github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    if: github.event.pull_request.head.repo.full_name == github.repository
     name: Swift Format
     runs-on: [self-hosted, macOS]
     steps:
@@ -47,7 +47,7 @@ jobs:
         run: AgentGuidelines/Scripts/swift_format.sh lint-strict Package.swift Sources Tests
 
   test:
-    if: github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    if: github.event.pull_request.head.repo.full_name == github.repository
     name: Test
     runs-on: [self-hosted, macOS]
     steps:
