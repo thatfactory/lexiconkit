@@ -162,6 +162,24 @@ public final class LexiconModel: @unchecked Sendable {
                         })
                     else { throw LexiconModelError.corruptArtifact("verification-anchor") }
                 }
+                for (lemma, alternatives) in verification.competitors {
+                    let senses = try selectedPostings(lemma).flatMap { try self.senses(forLexeme: $0.lexeme) }
+                        .filter { $0.partOfSpeech == .noun && $0.lemma == lemma }
+                    guard !senses.isEmpty,
+                        alternatives.allSatisfy({ item in
+                            (0..<counts[0]).contains(item.lexemeIndex)
+                                && senses.allSatisfy {
+                                    $0.grammaticalGender != nil && $0.grammaticalGender != item.gender
+                                }
+                        })
+                    else { throw LexiconModelError.corruptArtifact("verification-competitor") }
+                    for item in alternatives {
+                        guard let head = UInt32(exactly: item.lexemeIndex),
+                            let anchor = try self.senses(forLexeme: head).first,
+                            anchor.lemma == lemma && anchor.partOfSpeech == .noun
+                        else { throw LexiconModelError.corruptArtifact("verification-competitor") }
+                    }
+                }
                 LexiconLogging.emit(.verificationOpened)
             } else {
                 LexiconLogging.emit(
@@ -208,8 +226,10 @@ public final class LexiconModel: @unchecked Sendable {
         -> [LexiconReading]?
     {
         guard let readingIndex else { return nil }
+        let term = Self.normalizedTerm(term)
+        let competitors = verification?.competitors[term] ?? []
         let normalized = gloss.map(Self.normalizedGloss)
-        return try selectedPostings(term).map { posting in
+        return try selectedPostings(normalizedTerm: term).map { posting in
             let values = try senses(forLexeme: posting.lexeme)
             let first = Int(try uint32(inSection: 2, record: Int(posting.lexeme), stride: 16, field: 8))
             let evidence = values.enumerated().map { position, value in
@@ -225,6 +245,8 @@ public final class LexiconModel: @unchecked Sendable {
                     equivalents: equivalents?.rows[first + position]?.map(\.evidence) ?? [],
                     reference: "\(referencePrefix):\(first+position)",
                     cueOffsets: cues.map(\.offset), verification: rows,
+                    competitors: !competitors.isEmpty && value.lemma == term && value.partOfSpeech == .noun
+                        ? competitors : [],
                     contextCues: rows.first.flatMap { verification?.cues[$0.canonicalReference] } ?? [])
             }
             return LexiconReading(forms: readingIndex.forms(at: posting.index), senses: evidence)
@@ -283,10 +305,17 @@ public final class LexiconModel: @unchecked Sendable {
         }
     }
 
-    /// Shares the exact spelling and generated alias precedence across both query paths.
+    /// Normalize the spelling once for both lookup and outside gender evidence.
+    private static func normalizedTerm(_ term: String) -> String {
+        term.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+    }
+
     private func selectedPostings(_ term: String) throws -> [Posting] {
-        let normalizedTerm = term.trimmingCharacters(in: .whitespacesAndNewlines)
-            .precomposedStringWithCanonicalMapping
+        try selectedPostings(normalizedTerm: Self.normalizedTerm(term))
+    }
+
+    /// Exact spelling precedes generated aliases in every query path.
+    private func selectedPostings(normalizedTerm: String) throws -> [Posting] {
         guard !normalizedTerm.isEmpty else { return [] }
         let postings = try postings(for: normalizedTerm)
         let exact = postings.filter { ($0.flags & 3) != 0 }

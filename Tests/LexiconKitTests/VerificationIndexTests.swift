@@ -23,11 +23,23 @@ struct VerificationIndexTests {
         manifest["formatVersion"] = 2
         manifest["buildID"] = "verification-v2"
         for key in ["nativeLockSHA256", "ledgerSHA256", "reviewMetadataSHA256"] { manifest[key] = digest }
-        func open(_ changed: EquivalentFixture.Object = [:], omit: String? = nil) throws -> LexiconModel {
+        var rival: EquivalentFixture.Object = [
+            "lemma": "Haus", "lexemeIndex": 0, "sourceID": "dewiktionary-fixture", "recordSHA256": digest,
+            "gender": "masculine", "formIndex": 0,
+        ]
+        func open(_ changed: EquivalentFixture.Object = [:], omit: String? = nil, damagedGroup: Bool = false) throws
+            -> LexiconModel
+        {
             var files: EquivalentFixture.Object = [:]
             let record = row.merging(changed) { _, new in new }
-            for (file, items) in [("index.json", [record]), ("proofs.json", [proof]), ("cues.json", [])] {
-                let bytes = try JSONSerialization.data(withJSONObject: items, options: .sortedKeys)
+            for (file, items) in [
+                ("index.json", [record]), ("proofs.json", [proof]), ("cues.json", []), ("competitors.json", [rival]),
+            ] {
+                var bytes = try JSONSerialization.data(withJSONObject: items, options: .sortedKeys)
+                if damagedGroup && file == "index.json" {
+                    bytes.removeLast()
+                    bytes.append(contentsOf: ",\n]".utf8)
+                }
                 files[file] = [
                     "count": items.count, "byteCount": bytes.count, "sha256": EquivalentFixture.digest(bytes),
                 ]
@@ -57,6 +69,16 @@ struct VerificationIndexTests {
         #expect(throws: LexiconModelError.corruptArtifact("verification-anchor")) { try open(["lemma": "See"]) }
         #expect(throws: LexiconModelError.corruptArtifact("verification-offset")) { try open(["senseIndex": Int.max]) }
         #expect(throws: LexiconModelError.corruptArtifact("verification-resource")) { try open(omit: "proofs.json") }
+        #expect(throws: LexiconModelError.corruptArtifact("verification-file")) { try open(damagedGroup: true) }
+        #expect(value.competitors.count == 1)
+        #expect(throws: LexiconModelError.corruptArtifact("verification-resource")) {
+            try open(omit: "competitors.json")
+        }
+        rival["gender"] = "neuter"
+        #expect(throws: LexiconModelError.corruptArtifact("verification-competitor")) { try open() }
+        rival["gender"] = "masculine"
+        rival["lexemeIndex"] = Int.max
+        #expect(throws: LexiconModelError.corruptArtifact("verification-competitor")) { try open() }
         manifest["baseSHA256"] = digest
         #expect(throws: LexiconModelError.corruptArtifact("verification-binding")) { try open() }
     }

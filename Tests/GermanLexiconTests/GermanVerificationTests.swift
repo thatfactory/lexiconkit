@@ -127,6 +127,40 @@ struct GermanVerificationTests {
         }
     }
 
+    @Test func outsideGenderCannotSupplyAnArticleOrTranslation() {
+        // Given
+        let value = LexiconModelSense(lemma: "Form", partOfSpeech: .noun, grammaticalGender: .feminine, glosses: [])
+        let rival = LexiconReading.Competitor(
+            lemma: "Form", lexemeIndex: 0, gender: .masculine,
+            sourceID: "dewiktionary-fixture", recordSHA256: String(repeating: "a", count: 64), formIndex: 0)
+        let sense = LexiconReading.Sense(
+            value: value, matchesWholeGloss: false,
+            cues: [
+                .init(languageCode: "en", text: "form", number: .singular)
+            ], equivalents: [], competitors: [rival])
+        let group = LexiconReading(
+            forms: [
+                .init(number: .singular, grammaticalCase: .nominative),
+                .init(number: .singular, grammaticalCase: .accusative),
+            ], senses: [sense])
+        // When
+        let unknown = GermanVerification.resolve(
+            readings: [group, group], gloss: "other", languageCodes: ["en"],
+            standaloneNominative: true, limit: 0)
+        let link = GermanVerification.resolve(
+            readings: [group], gloss: "form", languageCodes: ["en"],
+            standaloneNominative: true)
+        let differentCase = GermanVerification.resolve(
+            readings: [group], gloss: nil, languageCodes: ["en"],
+            caseHint: .accusative)
+        // Then
+        #expect(unknown.competitorCount == 1 && unknown.competitorsTruncated && unknown.competitors.isEmpty)
+        #expect(unknown.translation == .unverified && unknown.german.article == nil && unknown.grammar.article == nil)
+        #expect(link.translation == .supported && !link.combined && link.uniqueReference == nil)
+        #expect(link.reasons.contains(.unrepresentedGender) && link.competitors == [rival])
+        #expect(differentCase.german.article == "die" && differentCase.competitors.isEmpty)
+    }
+
     @Test func sameArticleDoesNotResolveNumber() {
         // Given
         let forms = [

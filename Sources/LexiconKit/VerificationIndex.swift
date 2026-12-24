@@ -32,6 +32,7 @@ package struct VerificationIndex: Sendable {
         let files: [String: Binding]
     }
 
+    let competitors: [String: [LexiconReading.Competitor]]
     let rows: [Int: [Row]]
     let cues: [String: [Cue]]
 
@@ -47,7 +48,7 @@ package struct VerificationIndex: Sendable {
                 guard flags.isRegularFile == true, flags.isSymbolicLink != true else {
                     throw LexiconModelError.corruptArtifact("verification-resource")
                 }
-                return try Data(contentsOf: url)
+                return try Data(contentsOf: url, options: .mappedIfSafe)
             }
             let metadata = try read("manifest.json")
             guard Self.digest(metadata) == pin else { throw LexiconModelError.corruptArtifact("verification-pin") }
@@ -61,26 +62,40 @@ package struct VerificationIndex: Sendable {
                 ]
                 .allSatisfy(Self.isDigest),
                 manifest.readingsSHA256 == Self.digest(readings),
-                Set(manifest.files.keys) == ["index.json", "proofs.json", "cues.json"]
+                Set(manifest.files.keys) == ["index.json", "proofs.json", "cues.json", "competitors.json"]
             else { throw LexiconModelError.corruptArtifact("verification-binding") }
 
-            func load<Item: Decodable>(_ name: String, _: Item.Type) throws -> [Item] {
+            func load<Item: Decodable>(_ name: String, _: Item.Type, batched: Bool = false) throws -> [Item] {
                 let bytes = try read(name)
                 guard let binding = manifest.files[name], bytes.count == binding.byteCount,
                     Self.digest(bytes) == binding.sha256, !bytes.contains(0),
-                    String(data: bytes, encoding: .utf8) != nil,
-                    let items = try? decoder.decode([Item].self, from: bytes), items.count == binding.count
+                    let items = try? Self.decode(bytes, as: Item.self, batched: batched), items.count == binding.count
                 else { throw LexiconModelError.corruptArtifact("verification-file") }
                 return items
             }
-            let records = try load("index.json", Row.self)
-            let proofs = try load("proofs.json", Proof.self)
+            let alternatives = try load("competitors.json", LexiconReading.Competitor.self)
+            let keys = alternatives.map { [$0.lemma, $0.gender.rawValue, $0.recordSHA256] }
+            guard Set(keys).sorted(by: { $0.lexicographicallyPrecedes($1) }) == keys,
+                alternatives.allSatisfy({
+                    !$0.lemma.isEmpty && $0.lexemeIndex >= 0 && $0.formIndex >= 0
+                        && $0.sourceID.hasPrefix("dewiktionary-") && Self.isDigest($0.recordSHA256)
+                })
+            else { throw LexiconModelError.corruptArtifact("verification-competitor") }
+            competitors = Dictionary(grouping: alternatives, by: \.lemma)
+            let identifiers = try autoreleasepool {
+                let proofs = try load("proofs.json", Proof.self, batched: true)
+                guard
+                    proofs.allSatisfy({
+                        Self.isDigest($0.id) && Self.isDigest($0.recordSHA256) && !$0.sourceID.isEmpty
+                            && !$0.field.isEmpty
+                    })
+                else { throw LexiconModelError.corruptArtifact("verification-proof") }
+                return proofs.map(\.id)
+            }
+            let records = try load("index.json", Row.self, batched: true)
             let contexts = try load("cues.json", Cue.self)
-            let identifiers = proofs.map(\.id)
-            guard identifiers == Set(identifiers).sorted(), identifiers == records.flatMap(\.proofIDs),
-                proofs.allSatisfy({
-                    Self.isDigest($0.id) && Self.isDigest($0.recordSHA256) && !$0.sourceID.isEmpty && !$0.field.isEmpty
-                }),
+            guard zip(identifiers, identifiers.dropFirst()).allSatisfy({ $0 < $1 }),
+                identifiers == records.flatMap(\.proofIDs),
                 Set(contexts.map(\.id)).count == contexts.count,
                 contexts.allSatisfy({
                     !$0.id.isEmpty && !$0.german.isEmpty && !$0.translation.isEmpty
@@ -127,6 +142,43 @@ package struct VerificationIndex: Sendable {
         } catch let error as LexiconModelError {
             throw error
         } catch { throw LexiconModelError.corruptArtifact("verification-resource") }
+    }
+
+    /// Large arrays use a comma and line feed between complete groups of objects.
+    /// Decode each group separately to bound temporary JSON storage during model open.
+    private static func decode<Item: Decodable>(_ bytes: Data, as: Item.Type, batched: Bool) throws -> [Item] {
+        let decoder = JSONDecoder()
+        guard batched else {
+            guard String(data: bytes, encoding: .utf8) != nil else {
+                throw LexiconModelError.corruptArtifact("verification-file")
+            }
+            return try decoder.decode([Item].self, from: bytes)
+        }
+        guard bytes.first == UInt8(ascii: "["), bytes.last == UInt8(ascii: "]") else {
+            throw LexiconModelError.corruptArtifact("verification-file")
+        }
+        if bytes.count == 2 { return [] }
+        var result: [Item] = []
+        let separator = Data(",\n".utf8)
+        let end = bytes.count - 1
+        var position = 1
+        while true {
+            let boundary = bytes.range(of: separator, in: position..<end)
+            let stop = boundary?.lowerBound ?? end
+            let batch: [Item] = try autoreleasepool {
+                var chunk = Data("[".utf8)
+                chunk.append(bytes[position..<stop])
+                chunk.append(UInt8(ascii: "]"))
+                guard String(data: chunk, encoding: .utf8) != nil else {
+                    throw LexiconModelError.corruptArtifact("verification-file")
+                }
+                return try decoder.decode([Item].self, from: chunk)
+            }
+            guard !batch.isEmpty else { throw LexiconModelError.corruptArtifact("verification-file") }
+            result.append(contentsOf: batch)
+            guard let boundary else { return result }
+            position = boundary.upperBound
+        }
     }
 
     private static func digest(_ data: Data) -> String {

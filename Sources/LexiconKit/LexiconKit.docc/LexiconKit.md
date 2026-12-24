@@ -69,9 +69,11 @@ With a compatible reviewed building link, this example permits die Häuser and t
 | Portuguese only | Adds generic Portuguese analysis. Only brazilianUsage may join that morphology to an independently attested regional lemma. |
 | Both native indexes | Each analysis remains attached to its own language and lemma. Inflected phrases require an attested complete form pair. |
 | Equivalents omitted | No v1 links or v1 number restrictions. |
-| Verification omitted | No format 2 links, reviewed regional usage or example cues. The remaining capabilities are independent. |
+| Verification omitted | No format 2 links, reviewed regional usage, outside gender evidence or example cues. The remaining capabilities are independent. |
 | upstreamOnly | Default. Exact pt-BR excludes reviewed usage. Generic Portuguese requires explicit fallback or inclusion in the filter. |
 | brazilianUsage | Admits reviewed regional evidence. A contradictory regional path prevents fallback. Generic fallback cannot establish Brazilian usage. |
+
+A German noun can have a gender absent from the packed readings. The optional index records a conflicting source article only for an exact nominative singular headword. `competitors` gives the source ID, record digest, zero-based form position, gender, lemma and a packed head offset for comparison. These records cannot be selected as senses. Check `competitorCount` and `competitorsTruncated` independently of candidate paging. The reason `unrepresentedGender` warns that a material alternative survives. It prevents a unique claim and withholds an affected automatic article even when the pair has an attested use. A caller can still constrain the display to a specific packed reading. An explicit plural or a different case excludes this singular evidence.
 
 The optional `phraseHead` describes singular agreement for an exact lowercase whole gloss without a native whole-phrase analysis. It records the native language, head lemma, zero-based word index, source and rule. Supported structures are two English singular nouns with the head last or noun complements with the head first and of, de, da or do as the middle word. Both nouns need native evidence. Competing head numbers, variants and rare analyses prevent this inference. The translation still requires the entire expression. This rule cannot introduce a synonym or supply a plural.
 

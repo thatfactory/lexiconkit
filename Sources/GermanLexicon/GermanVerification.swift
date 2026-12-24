@@ -12,7 +12,8 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
     public enum Policy: String, Codable, Sendable { case brazilianUsage, upstreamOnly }
     public enum Reason: String, Codable, Sendable {
         case ambiguousGrammar, competingMeanings, conflictingConstraints, genericFallback, incompleteEvidence
-        case missingLink, noTerm, numberConflict, regionalRestriction, selectedByCaller, unsupportedContext
+        case missingLink, noTerm, numberConflict, regionalRestriction, selectedByCaller, unrepresentedGender,
+            unsupportedContext
     }
 
     /// A complete tuple is required even if multiple paradigms have the same article.
@@ -57,6 +58,10 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
     public let requestedLocales, effectiveLocales: [String]
     public let reasons: [Reason]
     public let claim: String
+    /// Applicable outside readings are distinct from selectable packed candidates.
+    public let competitors: [LexiconReading.Competitor]
+    public let competitorCount: Int
+    public let competitorsTruncated: Bool
     public let pathCount, candidateCount, retainedCount: Int
     public let paths: [Path]
     public let candidates, retained: [String]
@@ -82,7 +87,11 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
         let paths = candidates.enumerated().flatMap {
             request.paths($0.element, index: $0.offset, reference: references[$0.offset])
         }
-        let german = Grammar(request.article(readings))
+        let competitors = request.competitors(readings)
+        var german = Grammar(request.article(readings))
+        if !competitors.isEmpty && german.status == .resolved {
+            german = Grammar(.abstain(.ambiguous, .competingForms))
+        }
         let before = request.prefer(paths)
         let context = VerificationContext(
             example: example, selection: selectedReference, candidates: candidates,
@@ -113,13 +122,19 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
             sense = .unresolved
         } else if retained.count > 1 {
             sense = .multiple
-        } else if context.cueID == nil && (rivals || !unresolved.isEmpty || candidates.count > 1) {
+        } else if !competitors.isEmpty
+            || (context.cueID == nil && (rivals || !unresolved.isEmpty || candidates.count > 1))
+        {
             sense = .unresolved
         } else {
             sense = .unique
         }
         var grammar =
             selectedGrammar ?? request.grammar(candidates, paths: supported, uncertain: unresolved, german: german)
+        if !competitors.isEmpty && selectedReference == nil && grammar.status == .resolved && grammar.number != .plural
+        {
+            grammar = Grammar(.abstain(.ambiguous, .competingForms))
+        }
         if context.selected == nil && request.unresolvedRival(candidates, paths: supported, grammar: grammar) {
             grammar = Grammar(.abstain(.ambiguous, .competingForms))
         }
@@ -139,6 +154,7 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
                     ? .conflictingConstraints : .numberConflict)
         }
         if regional == .genericFallback { reasons.append(.genericFallback) }
+        if !competitors.isEmpty { reasons.append(.unrepresentedGender) }
         if rivals || retained.count > 1 { reasons.append(.competingMeanings) }
         if grammar.status == .ambiguous { reasons.append(.ambiguousGrammar) }
         let count = max(0, limit)
@@ -152,6 +168,8 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
             claim: combined
                 ? "Attested use with display grammar"
                 : (translation == .supported ? "Attested use only" : "No automatic translation"),
+            competitors: Array(competitors.prefix(count)), competitorCount: competitors.count,
+            competitorsTruncated: competitors.count > count,
             pathCount: paths.count, candidateCount: references.count, retainedCount: retained.count,
             paths: Array(paths.prefix(count)), candidates: Array(references.prefix(count)),
             retained: retained.prefix(count).map { references[$0] },

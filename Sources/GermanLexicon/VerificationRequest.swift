@@ -14,6 +14,15 @@ struct VerificationRequest {
     let standalone: Bool
     let morphology: [LexiconMorphology]
 
+    /// These source fields attest only the exact nominative singular spelling.
+    func competitors(_ readings: [LexiconReading]) -> [LexiconReading.Competitor] {
+        guard number != .plural, grammaticalCase == nil || grammaticalCase == .nominative else { return [] }
+        return Set(readings.flatMap(\.senses).flatMap(\.competitors)).sorted {
+            [$0.lemma, $0.gender.rawValue, $0.recordSHA256].lexicographicallyPrecedes(
+                [$1.lemma, $1.gender.rawValue, $1.recordSHA256])
+        }
+    }
+
     func article(_ groups: [LexiconReading]) -> GermanArticle {
         GermanArticle.resolve(groups, numberHint: number, caseHint: grammaticalCase, standaloneNominative: standalone)
     }
