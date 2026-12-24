@@ -44,6 +44,7 @@ public struct GermanVerification: Encodable, Equatable, Sendable {
         public let proofIDs, rivals: [String]
         public let numbers: [LexiconReading.Number]
         public let status: Status
+        public let phraseHead: PhraseHead?
     }
 
     public let translation: Translation

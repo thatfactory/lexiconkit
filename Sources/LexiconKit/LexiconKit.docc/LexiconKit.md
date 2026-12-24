@@ -67,11 +67,13 @@ With a compatible reviewed building link, this example permits die Häuser and t
 | Neither native index | Reviewed form pairs and matching number cues remain available. A bare whole gloss without number evidence cannot establish surface agreement. |
 | English only | Adds English noun analysis. No Portuguese inflection is inferred from English. |
 | Portuguese only | Adds generic Portuguese analysis. Only brazilianUsage may join that morphology to an independently attested regional lemma. |
-| Both native indexes | Each analysis remains attached to its own language and lemma. Whole phrases require an attested complete form pair. |
+| Both native indexes | Each analysis remains attached to its own language and lemma. Inflected phrases require an attested complete form pair. |
 | Equivalents omitted | No v1 links or v1 number restrictions. |
 | Verification omitted | No format 2 links, reviewed regional usage or example cues. The remaining capabilities are independent. |
 | upstreamOnly | Default. Exact pt-BR excludes reviewed usage. Generic Portuguese requires explicit fallback or inclusion in the filter. |
 | brazilianUsage | Admits reviewed regional evidence. A contradictory regional path prevents fallback. Generic fallback cannot establish Brazilian usage. |
+
+The optional `phraseHead` describes singular agreement for an exact lowercase whole gloss without a native whole-phrase analysis. It records the native language, head lemma, zero-based word index, source and rule. Supported structures are two English singular nouns with the head last or noun complements with the head first and of, de, da or do as the middle word. Both nouns need native evidence. Competing head numbers, variants and rare analyses prevent this inference. The translation still requires the entire expression. This rule cannot introduce a synonym or supply a plural.
 
 A bounded GermanExample may supply a corresponding English or Portuguese sentence. Half-open UTF-8 byte ranges must select complete target tokens. Unsupported or repeated targets without a unique binding leave the ordinary analysis unchanged. Automatic context inference requires an exact reviewed bilingual cue. The standard pack has no active cues. Never serialize or log example text.
 

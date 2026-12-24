@@ -116,6 +116,13 @@ struct VerificationRequest {
                 if !numbers.isEmpty { morphologyLanguage = native }
             }
             guard direct || plural || !numbers.isEmpty else { return }
+            var phraseHead: GermanVerification.PhraseHead?
+            if direct, relation == "wholeGloss", numbers.isEmpty, restriction == nil,
+                let head = GermanVerification.PhraseHead.singular(word, language: native, morphology: morphology)
+            {
+                numbers.insert(.singular)
+                phraseHead = head
+            }
             let region: GermanVerification.Regional =
                 regional
                 ? (row?.region == "reviewedForBrazil" ? .reviewedForBrazil : .explicitBR)
@@ -143,7 +150,7 @@ struct VerificationRequest {
                 lemma: word,
                 domain: row?.domain, register: row?.register, region: region, proofIDs: proofs,
                 rivals: row?.rivals ?? [],
-                numbers: numbers.sorted { $0.rawValue < $1.rawValue }, status: status)
+                numbers: numbers.sorted { $0.rawValue < $1.rawValue }, status: status, phraseHead: phraseHead)
             if !result.contains(path) { result.append(path) }
         }
         for (position, gloss) in sense.value.glosses.enumerated() {
