@@ -1,6 +1,6 @@
 ---
 name: agent-guidelines-audit
-description: Audit completed repository work and checked-in consumer integration against applicable agent-guidelines, local AGENTS.md instructions, requested scope, and declared validation workflow. Use after implementing changes and before claiming completion, handing work to the user, preparing, opening, or updating a pull request, declaring merge readiness, or preparing a release. Do not use for simple answers, read-only exploration, or work that is still actively being implemented.
+description: Audit completed repository work and checked-in consumer integration against applicable agent-guidelines, local AGENTS.md instructions, requested scope, and declared validation workflow. Check app identity and menu bar focus before committing or pushing application changes. Use after implementing changes, after each in-scope PR merges and before claiming completion, handing work to the user, preparing, opening, or updating a pull request, declaring merge readiness, or preparing a release. Do not use for simple answers, read-only exploration, or work that is still actively being implemented.
 ---
 
 # Agent Guidelines Audit
@@ -25,10 +25,19 @@ Do not inspect or require the user's global Codex instructions. They are user-le
 Review the actual change rather than only checking whether files exist:
 
 - Confirm every requested outcome is implemented and no material behavior was dropped.
+- Perform the [MCP interface check](#audit-mcp-interfaces) on every completion audit.
 - Confirm physical folders, familiar domain grouping, filenames, declaration order, type ownership, namespacing, documentation, and `MARK` organization follow the applicable guides. Distinguish values that describe data from tools that primarily execute algorithms or accumulate behavior.
 - For Redux applications, trace actions, state, reducers, middleware, services, tools, presentation models, views, and side-effect results through the complete data flow. Confirm each Redux component folder contains only that component type.
 - Check that framework objects, persistence, logging, and asynchronous work remain in their allowed boundaries.
 - Perform the mandatory [networking check](#audit-networking) for network implementation, dependency changes, and networking-policy adoption.
+- Apply the [optional platform capabilities policy](../../../Guidelines/Development.md#optional-platform-capabilities) to feature adoption. An app without App Intents, or with a narrower supported layout range, passes this part of the audit. Suggest applicable opportunities separately from findings.
+- For changes to supported [Foundation Models features](../../../Guidelines/FoundationModels.md#verify-the-feature), verify the data destination, live result and unavailable path. Check rejected arguments and authorization for any tools. Missing live or fallback evidence leaves the affected feature unverified.
+- For changes to supported [Siri tools](../../../Guidelines/AppIntents.md#siri-tools), inspect built metadata findings and the [scenario report](../../../Guidelines/AppIntents.md#evaluate-siri-behavior) for the applicable build and channel. Require the expected action, arguments and resulting state. A simulator or an ungraded run leaves Siri verification open. Skip this check for ordinary shortcuts without model-driven tools.
+- For changes affecting supported [direct touch on Mac](../../../Guidelines/Design/UX.md#direct-touch-on-mac), require observed touch and applicable pointer and keyboard results, including cancellation or gesture conflicts where relevant. Missing direct input evidence leaves the touch claim open.
+- Audit [UI automation](../../../Guidelines/Testing/UnitTesting.md#ui-automation) across all UI test targets when adopting this guidance, changing UI automation or auditing an app. Accept projects without UI automation. Otherwise reconcile the scenario inventory with Swift Testing discovery and execution in the applicable plans and CI selections. Remaining XCTest UI cases outside performance measurements, omitted scenarios or missing migration evidence block completion.
+- For a change affecting supported window sizes or explicitly requested Duo readiness, apply the [resizability verification](../../../Guidelines/Design/AppResizability.md#runtime-verification). Record a live resize and return within the product’s supported range, retained task state and reachable actions. A claim of Duo readiness also needs the applicable fold and bar-placement evidence. Mark the affected claim unverified when only fixed-size previews or a different destination were available.
+- For a new or changed App Intent, entity query, shortcut or schema integration, apply the [system-surface verification](../../../Guidelines/AppIntents.md#verify-the-promised-system-surface). Trace the declared action to its domain operation and access checks. Record a cold invocation, the applicable cancellation or missing-entity case, and the result on each claimed surface. Missing runtime evidence leaves that surface unverified. Limit the check to the integration and surfaces in scope.
+- For a meaningful UI change, apply [visual verification before review](../../../Guidelines/Xcode/MCP.md#visual-verification-before-review). Check the rendered result against the supplied design or acceptance criteria on each affected supported platform. For changed interactions, require an observed runtime result. Verify that corrected discrepancies were exercised again. If required evidence is missing, identify the outstanding comparison and keep the UI audit incomplete. Code-only work with no expected UI change skips this check.
 - Check SwiftUI composition, narrow inputs, local versus durable state, localization, accessibility, and safe deterministic previews where applicable.
 - For each new or changed SwiftUI `ScrollView`, apply the shared [scrolling guidance](../../../Guidelines/Swift/SwiftUI.md#scrolling): verify `.scrollBounceBehavior(.basedOnSize)` covers its scrolling axes on supported deployment targets, including scroll views in modal sheets. Check the modifier's environment scope around nested scrollables and require a documented interaction reason for a different bounce behavior.
 - Perform the mandatory [SwiftUI-first implementation check](#audit-swiftui-first-implementation) before accepting UIKit/AppKit code or interoperability in a SwiftUI application.
@@ -64,6 +73,14 @@ For SHA-256, inspect the repository-specific cloud setting or obtain a dated con
 
 A local declaration of intent, a successful local review, a green policy check, and a quiet PR cannot establish the cloud setting. Keep the setup finding separate from the PR's local review result.
 
+## Audit local PR review evidence
+
+At review verification and again before merge, check the PR record for each completed [local Codex review](../../../Guidelines/GitHub/PullRequests.md#local-codex-review). Verify the reviewed base and head, method, observed model and reasoning effort, outcome and P0/P1 dispositions. Require the normal executable path, installed version before and after any upgrade, stable release tag and UTC verification time.
+
+Verify that the session and review models were both `gpt-6.3-astra` with `high` effort by default or `xhigh` when warranted. A different or unverified model or effort keeps the local review pending and blocks audit completion.
+
+Compare the version used for the review with the stable tag recorded at review start. A later release alone does not invalidate that run. Accept an already-current installation without reinstalling. If it was behind, require evidence that the agent upgraded the same installation through its package manager, resolved it again and ran the review with the verified executable. A substitute executable, failed upgrade, version mismatch or missing evidence keeps the review pending and blocks audit completion.
+
 ## Audit package logging identity
 
 1. Apply [Logging](../../../Guidelines/Logging.md#package-emoji) to every in-scope Swift package that emits logs. Compare its locally documented canonical emoji and stable subsystem with the package-local logging gateway and emitted output. Inspect the prefix and subsystem used by production call sites and verify representative output with a local formatter or sink test or a local capture. Missing local evidence or a mismatch blocks every package that emits logs.
@@ -96,6 +113,15 @@ Apply the [runner toolchain policy](../../../Guidelines/CICD.md#runner-toolchain
 | A supported package declares its minimum Swift tools version and language mode | Preserve the capability requirements |
 | An exact toolchain has a documented incompatibility or external requirement with evidence and a revisit condition | Accept only the scoped exception and report it |
 
+## Audit local workflow scheduling
+
+Apply [local workflow scheduling](../../../Guidelines/CICD.md#local-workflow-scheduling) during CI/CD setup, adoption and audits, and when changing workflows or scheduler targets.
+
+1. Inspect the event definitions in `.github/workflows/*.yml` and `*.yaml` for GitHub `schedule` triggers, including inline mappings. Reject any remaining cron trigger. Check that unrelated events still work. Manual-only workflows need no timer.
+2. For recurring work, compare the workflow and scheduler allowlist in both directions for the affected repository. Check additions, changes, renames and removals for missing, stale or duplicate targets. Match the repository, workflow filename, trusted ref, `workflow_dispatch` inputs, run title and expected steps. Check manual defaults and timer guards separately.
+3. Before review, inspect the paired changes, operating instructions and test results. Verify cadence, time zone, missed slots and duplicate suppression. Report any missing scheduler access or mismatched configuration as a blocker to the affected check. Keep private details out of public evidence.
+4. After deployment, verify the installed scheduler and health watcher. Match the slot and receipt to the Actions run ID, ref, runner and expected steps. A manual run, a probe or a green run with skipped required work cannot prove timer delivery. For a retired trigger, verify the installed target is gone and outstanding dispatches are accounted for. Keep rollout verification open until the applicable evidence is available.
+
 ## Audit GitHub repository maintenance
 
 When setting up or changing organization maintenance, apply [GitHub repository maintenance](../../../Guidelines/CICD.md#github-repository-maintenance). Check the inventory totals, archived exclusions, applicable fork policies, watch identity, and workflow disable reasons against the private run summary. Require a complete report-only run before cutover, verified readback of repairs, and a failure for unreadable settings or incomplete coverage. Inspect the event, trusted ref, runner, and credential scope. Routine consumer changes do not require an organization scan.
@@ -104,15 +130,23 @@ When setting up or changing organization maintenance, apply [GitHub repository m
 
 Apply [macOS runner selection](../../../Guidelines/CICD.md#macos-runner-selection) when setting up or changing workflows, adopting the policy, or auditing relevant CI or release readiness. Include policy-only and review-only integrations, maintenance, and aggregate jobs.
 
-1. Run `Scripts/validate_ci_runners.swift` from a trusted guidelines checkout with the repository root as its argument. Inspect all effective `runs-on` selectors through matrix values and reusable workflows. Trace the required check to its reporting job, the validator, and every transitive `needs` dependency. Verify the actual OS requirement for each hosted job.
+1. Run `Scripts/validate_ci_runners.swift` from a trusted guidelines checkout with the repository root as its argument. Inspect all effective `runs-on` selectors through matrix values and reusable workflows. Trace the required check to its reporting job, the validator, and every transitive `needs` dependency. Match each hosted job to its own record in `.github/hosted-runner-exceptions.json`. Check the reason against current provider documentation, the required OS, or the actual runner dependency that would prevent progress. Verify the revisit condition still applies. Inspect every matrix leg and called job, and confirm the exception covers only the work that needs it. For a wait job, verify its read-only permissions and that the dependent work can acquire the runner.
 2. Verify runner group access, matching labels, and the trust boundary for each event before opening a PR. For public repositories using persistent runners, verify approval for all external contributors and the use of trusted repository branch pushes for PR head checks. Block any path that can dispatch an untrusted workflow or execute untrusted code on the persistent runner. Require documented isolation for any disposable runner used for untrusted code.
-3. Before merging a routing change, verify the actual runner assignment on the candidate's successful PR check. Verify the default-branch and release runs before calling the affected rollout complete. Record the run, job, commit, requested labels, and actual runner or runner group. Hosted execution of a macOS-capable job, unsafe runner access, or missing runner evidence at the applicable stage blocks this audit. Report a queue delay separately from a runner mismatch.
+3. Before merging a routing change, verify the actual runner assignment on the candidate's successful PR check. Verify the default-branch and release runs before calling the affected rollout complete. Record the run, job, commit, requested labels, and actual runner or runner group. An absent, stale, or unjustified hosted-job exception, unsafe runner access, or missing runner evidence at the applicable stage blocks this audit. Report a queue delay separately from a runner mismatch.
 
 ## Audit Swift package badges
 
 When creating or changing a Swift package README, adopting the badge policy, or auditing package documentation, inspect the actual README badge URLs and labels against [README badges](../../../Guidelines/Packages.md#readme-badges). Omit Updated/last-commit-date and Revision/latest-release-version badges unless the repository documents the guide's specific exception. Distinguish release-version endpoints from Release/publishing workflow-status badges; keep the latter when they describe the package's own workflow. A Release label alone does not identify which kind it is.
 
 For authorized implementation, remove unjustified date/version badges and correct affected documentation; for review-only work, report the badge and missing rationale. An undocumented date/version badge in scope prevents audit completion. Record the inspected README, retained workflow-status badges, and any accepted exception. Do not create badges or release workflows solely to fill an inapplicable slot.
+
+## Audit MCP interfaces
+
+Read the root [MCP decision](../../../Guidelines/MCP.md#repository-decision). Apply the [static audit](../../../Guidelines/MCP.md#static-audit) to every declared interface or assess the project-specific skip against the source. Verify the [latest stable SDK](../../../Guidelines/MCP.md#latest-stable-sdk) for each distinct owner, including shared adapters. Compare both version and revision. The offline setup check alone cannot establish compliance.
+
+For dependency changes, compare target linkage and the resolved graph with the [Swift MCP SDK standing approval](../../../Guidelines/MCP.md#standing-dependency-approval). Accept documented in-scope use without asking for separate owner approval. Apply the external dependency policy to any additional use. Undocumented or unapproved use blocks completion.
+
+Missing or contradictory decisions, unsupported skips, absent bindings, SDK mismatches and unverified evidence block audit completion. Require no runtime proof for this check.
 
 ## Audit networking
 
@@ -177,6 +211,16 @@ Apply the authoritative [system control placement policy](../../../Guidelines/Sw
 3. Accept valid system-selected differences across platforms, OS versions, window sizes, and layout directions. Reject a universal left/right requirement, relocation of system-owned picker/editor controls, or replacement of native Back solely for visual consistency. Check affected design artifacts and durable documentation for conflicting placement mandates.
 4. For changed navigation or toolbar behavior, record supported target/OS and targeted runtime actions and outcomes: Back navigates, dismissal closes the intended presentation, and cancellation/confirmation retain their actual semantics. Check relevant layout direction, accessibility, keyboard/remote, and gesture behavior. When presentation lifecycle also changes, apply the existing [interaction evidence requirements](../../../Guidelines/Swift/SwiftUI.md#required-interaction-evidence) to that affected flow. Documentation-only policy changes do not require simulator evidence.
 5. An unjustified placement override or missing relevant interaction evidence blocks audit completion. Report the exact control, ownership, violated policy, and missing evidence; do not report an Apple-selected side as a defect.
+
+## Audit app identity and menu bar focus
+
+Before committing or pushing application changes, check each affected app target, including existing behavior. Cover all app targets in a repository-wide audit. Skip packages without apps. For shared policy edits, walk through the scenarios without claiming a consumer passed.
+
+1. Apply [app icons](../../../Guidelines/Xcode/ProjectSettings.md#app-icons). Record absence of artwork as a pass. For each destination with artwork, trace target membership and effective icon selection through to the built icon. Where Icon Composer is supported, open the tracked `.icon`, check its layers and supported appearances, and look for redundant PNG sets even if Xcode ignores them. For each catalog fallback, record the unsupported destination and verify its scope. If the icon uses SF Symbols or similar artwork, record the intended distribution and apply the internal-only exception only to qualifying tools.
+2. Apply [app names](../../../Guidelines/Xcode/ProjectSettings.md#app-names). Establish the intended spelling independently of the build settings and cite any explicit owner choice to join words. Run `.agents/skills/agent-guidelines-audit/scripts/check_app_name.swift "<built-path>.app" "<expected name>"` from the repository root for each distinct product naming configuration. Supply a third argument only for an intentional abbreviation that follows the same spacing rule. Record the actual filename, `CFBundleName` and effective default `CFBundleDisplayName`. Check localized overrides and visible system labels separately, including macOS About and Quit commands where present.
+3. For macOS menu bar apps, exercise [menu bar focus](../../../Guidelines/Design/UX.md#macos-menu-bar-focus) on the running build. Record the macOS version, build, starting Space and window state, first-click result and, where applicable, frontmost app, key window and input response after opening. Use direct observation or Accessibility automation. A screenshot or passing unit test alone cannot establish focus.
+
+A mismatch or missing applicable evidence blocks audit completion and the commit or push. Report the failing target and scenario. Fix authorized issues and repeat the affected checks before proceeding.
 
 ## Audit user experience
 
@@ -263,9 +307,13 @@ When the consumer's acceptance contract requires genuine two-account behavior an
 
 ## Audit Xcode project settings
 
+Compare the completed change with its Git base and identify each newly created Xcode project, including untracked projects and generated output. A rename, a new target or regeneration of an existing project does not create a new project. For initial setup, check every new project.
+
+For each new project, apply the [project configuration format rule](../../../Guidelines/Xcode/ProjectSettings.md#project-configuration-format). Run `.agents/skills/agent-guidelines-audit/scripts/check_xcode_project_format.swift <path.xcodeproj>` from the repository root. Record the base or initial setup, bundle path and observed configuration filename. Exit code 2 identifies a legacy-only bundle. Require a documented compatibility exception for that result and cite its location. Missing, conflicting or unverified configuration files and unexplained legacy results block completion. Confirm Xcode can load the project during build verification.
+
 For every checked-in `.xcodeproj`, read and apply the shared [Xcode project-settings guide](../../../Guidelines/Xcode/ProjectSettings.md):
 
-1. Identify the selected Xcode and its newest stable Swift language mode. Inspect every `PBXProject` build configuration and project-level `.xcconfig`; target-only values do not satisfy project-level ownership.
+1. Identify the selected Xcode and its newest stable Swift language mode. Inspect every project build configuration and project-level `.xcconfig`. Target-only values do not satisfy project-level ownership.
 2. Require `GCC_TREAT_WARNINGS_AS_ERRORS`, `MTL_TREAT_WARNINGS_AS_ERRORS`, and `SWIFT_TREAT_WARNINGS_AS_ERRORS` to be `YES`; require `SWIFT_APPROACHABLE_CONCURRENCY = YES`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, and `SWIFT_STRICT_CONCURRENCY = complete`; require `SWIFT_VERSION` to select that newest stable language mode; and require application targets to inherit `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO` in every configuration.
 3. Discover every build setting exposed by the active Xcode whose name begins with `SWIFT_UPCOMING_FEATURE_`. For the selected Swift language mode, use the setting documentation and compiler diagnostics to identify which features remain opt-in. Require those settings to be `YES` at project level, and require flags for features already incorporated into the language mode to be absent so warnings-as-errors cannot turn a redundant-feature diagnostic into a build failure. Treat the settings listed in the shared guide as the Xcode 27 discovery inventory, not as flags that must all be enabled and not as a future-exhaustive list.
 4. Enumerate every target and configuration, including application, unit-test, and UI-test targets, and inspect effective values with Xcode project-aware tooling or `xcodebuild -showBuildSettings`. For every application target, inspect the built `Info.plist` and confirm the `ITSAppUsesNonExemptEncryption` Boolean is `NO`. Remove redundant target copies and language-mode-redundant upcoming-feature flags. Treat a disabling or different target override for an applicable baseline setting as a violation unless an exact exception applies.
@@ -355,6 +403,15 @@ When the shared Swift-format guide applies:
 
 Use fresh successful evidence already produced in the same task instead of rerunning expensive checks without reason. Distinguish automated compilation and simulator evidence from hardware, signing, deployment, or manual validation that automation cannot prove.
 
+## Audit post-merge cleanup
+
+After each in-scope PR merges, apply [post-merge cleanup](../../../Guidelines/Development.md#post-merge-cleanup) in every affected repository before final handoff. Skip this step for unmerged PRs. A pre-merge audit or passing consumer setup check cannot establish cleanup.
+
+- Record the merged PR and commit, task branch and merge evidence before deletion. For a squash merge, compare the local tip with the final PR head and verify the squash commit is an ancestor of the updated default branch. If the branch is already absent, record that observation.
+- In the original checkout, inspect `git status --short --branch --untracked-files=all`, compare `HEAD` with the refreshed upstream and check the local branch list. Require a clean default branch at the upstream tip and no remaining local task branch.
+- Where auto-deletion is enabled, verify a successful remote query such as `git ls-remote --heads <remote> refs/heads/<task-branch>` returns no matching ref. A failed query leaves removal unverified.
+- Report the result per repository. Missing evidence or a blocked cleanup prevents claiming completion. Preserve unrelated work and identify the affected branch and blocker.
+
 ## Resolve findings
 
 - When the user authorized implementation, fix safe in-scope findings and rerun the affected checks.
@@ -368,6 +425,9 @@ Summarize:
 
 - the instruction and guideline areas audited;
 - consumer-integration validation and any drift found;
+- MCP decision, source location or skip rationale, applicable SDK comparison evidence and verdict;
+- after a merge, cleanup evidence or blockers for each affected repository;
+- applicable scheduler changes, deployment status and dispatch evidence;
 - applicable macOS runner selectors, actual job placement, and runner trust evidence;
 - networking applicability, typed/native implementation evidence, exceptions or migration deferrals, and relevant validation;
 - `.gitignore` reconciliation, including added shared patterns and every accepted or unresolved project-specific entry;

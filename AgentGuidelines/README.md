@@ -46,33 +46,36 @@ The repository contains documentation and supporting configuration, not a Swift 
 |  Sources and project files                                   |
 +----------------------------+---------------------------------+
                              |
-              reads instructions and project files
-                  +----------+----------+
-                  v                     v
-               Codex                Xcode agent
-                  |
-                  | Xcode MCP (`xcrun mcpbridge`)
-                  v
-                Xcode
+                             v
+                           Codex
+                  reads policy and source
 ```
 
 The subtree does not automatically import every guide into an agent's context. A consumer's root or folder-scoped `AGENTS.md` tells the agent which shared guides to read for the task. The nearest local `AGENTS.md` can specialize or override the shared baseline.
+
+See the [Codex and Xcode workflow](Guidelines/Xcode/MCP.md#codex-and-xcode) for how the agent uses the open project to verify an implementation.
 
 ## Guideline catalog
 
 - [Agent workflow and tool execution](Guidelines/AgentWorkflow.md)
 - [Animations](Guidelines/Design/Animations.md)
+- [App Intents](Guidelines/AppIntents.md)
+- [App resizability](Guidelines/Design/AppResizability.md)
 - [App Store metadata](Guidelines/AppStore.md)
 - [CI/CD](Guidelines/CICD.md)
 - [Codex review policy](ReviewPolicy/README.md)
 - [Development and reusability](Guidelines/Development.md)
 - [Device Hub, physical devices, and simulators](Guidelines/Xcode/DeviceInteraction.md)
+- [Document-based SwiftUI apps](Guidelines/Swift/DocumentApps.md)
 - [Documentation](Guidelines/Documentation.md)
+- [Figma MCP](Guidelines/Design/Figma.md)
+- [Foundation Models](Guidelines/FoundationModels.md)
 - [Git ignore files](Guidelines/Git/IgnoreFiles.md)
 - [Git repositories and SSH-first cloning](Guidelines/Git/Repositories.md)
 - [GitHub pull requests](Guidelines/GitHub/PullRequests.md)
 - [Localization](Guidelines/Localization.md)
 - [Logging](Guidelines/Logging.md)
+- [MCP interfaces](Guidelines/MCP.md)
 - [Networking](Guidelines/Networking.md)
 - [Redux architecture and physical folder organization](Guidelines/Architecture/Redux.md)
 - [Swift](Guidelines/Swift/Swift.md)
@@ -80,7 +83,7 @@ The subtree does not automatically import every guide into an agent's context. A
 - [Swift packages](Guidelines/Packages.md)
 - [Swift style](Guidelines/Swift/SwiftStyle.md)
 - [SwiftUI](Guidelines/Swift/SwiftUI.md)
-- [Unit and integration testing](Guidelines/Testing/UnitTesting.md)
+- [Unit, integration and UI testing](Guidelines/Testing/UnitTesting.md)
 - [User experience](Guidelines/Design/UX.md)
 - [Xcode MCP and visual verification](Guidelines/Xcode/MCP.md)
 - [Xcode project settings](Guidelines/Xcode/ProjectSettings.md)
@@ -96,7 +99,7 @@ Start a new repository with the [Git object format default](Guidelines/Git/Repos
 git subtree add \
   --prefix=AgentGuidelines \
   https://github.com/thatfactory/agent-guidelines.git \
-  0.0.60 \
+  0.0.74 \
   --squash
 ```
 
@@ -125,7 +128,9 @@ Keep the subtree tracked, but add this to the consumer's tracked `.gitattributes
 AgentGuidelines/** linguist-generated
 ```
 
-Copy and adapt [the consumer template](Templates/AGENTS.md). Place its marked [Task checkout section](Templates/AGENTS.md#task-checkout) near the top of the repository-root `AGENTS.md` so agents see it before choosing where to work. Keep the version-marked code-review contract, PR-lifecycle contract, documentation-maintenance contract, external-dependency contract, and runtime-observability contract directly in that file as well. Use the rest of the file for product context, physical folders, applicable guides, and local exceptions.
+Copy and adapt [the consumer template](Templates/AGENTS.md). Place its marked [Task checkout](Templates/AGENTS.md#task-checkout) and [Post-merge cleanup](Templates/AGENTS.md#post-merge-cleanup) sections near the top of the repository-root `AGENTS.md` so agents see them before choosing where to work. Keep the version-marked code-review contract, PR-lifecycle contract, documentation-maintenance contract, external-dependency contract, and runtime-observability contract directly in that file as well. Use the rest of the file for product context, physical folders, applicable guides, and local exceptions.
+
+On installation or upgrade, write the local [MCP decision](Guidelines/MCP.md#repository-decision) in the root `AGENTS.md`. The setup validator checks the declaration offline. The [completion audit](.agents/skills/agent-guidelines-audit/SKILL.md#audit-mcp-interfaces) checks interface presence or the reason for skipping it and verifies the latest stable SDK where applicable.
 
 For a new or existing SHA-256 GitHub consumer, complete the [Codex Cloud automatic review setup](Guidelines/GitHub/PullRequests.md#configure-automatic-review-for-sha-256-repositories) when adopting this guidance.
 
@@ -161,7 +166,7 @@ Validate the checked-in consumer integration directly or through the completion-
 AgentGuidelines/Scripts/validate_consumer_setup.swift
 ```
 
-The native Swift validator checks the version-marked root Task Checkout, Code Review, PR Lifecycle, Documentation Maintenance, External Dependency, and Runtime Observability contracts, Codex subtree-review scope, `.gitattributes`, local guide links, and the audit-skill symlink. When the root `AGENTS.md` links the shared Swift-format guide, it also requires both configuration symlinks and a non-mutating `lint-strict` CI invocation. Pass `--require-swift-format` only when auditing formatter adoption before adding that guide link.
+The native Swift validator checks the version-marked root Task Checkout, Post-merge Cleanup, Code Review, PR Lifecycle, Documentation Maintenance, External Dependency, and Runtime Observability contracts, Codex subtree-review scope, `.gitattributes`, local guide links, and the audit-skill symlink. When the root `AGENTS.md` links the shared Swift-format guide, it also requires both configuration symlinks and a non-mutating `lint-strict` CI invocation. Pass `--require-swift-format` only when auditing formatter adoption before adding that guide link.
 
 ## Update a consumer
 
@@ -171,7 +176,7 @@ Review the target release's changelog and verify the current committed subtree u
 git subtree pull \
   --prefix=AgentGuidelines \
   https://github.com/thatfactory/agent-guidelines.git \
-  0.0.60 \
+  0.0.74 \
   --squash
 ```
 
@@ -179,11 +184,11 @@ For SHA-256, download and verify the target bundle using the installation steps.
 
 A history converted from SHA-1 can retain SHA-1 subtree trailers, and a squash merge can drop the previous subtree commits. If either condition prevents a pull, verify the installed tree first. For an older SHA-256 subtree, the target release's verified bundle can supply the installed tag through the provenance verifier's final argument. On the clean update branch, remove `AgentGuidelines/` with `git rm -r -- AgentGuidelines`, commit that removal, then re-import the target with the format-specific `git subtree add` command above. Verify the final tree and the PR diff. Where the merge policy preserves subtree commits, later updates can use `git subtree pull`. Squash-only repositories can repeat the verified re-import when needed.
 
-Confirm `AgentGuidelines/VERSION` and review the subtree diff. Copy the marked [Task checkout section](Templates/AGENTS.md#task-checkout) near the top of the project's own `AGENTS.md` when first adopting it. Synchronize new or revised root contracts from the template, run `AgentGuidelines/Scripts/validate_consumer_setup.swift`, and run the consumer's relevant tests. Keep the subtree update separate from unrelated changes, and identify the old and new versions plus the central release or pull request in the consumer pull-request description.
+Confirm `AgentGuidelines/VERSION` and review the subtree diff. Copy the marked [Post-merge cleanup section](Templates/AGENTS.md#post-merge-cleanup) unchanged beside [Task checkout](Templates/AGENTS.md#task-checkout) in the root `AGENTS.md`. Reconcile any existing cleanup reminder with the contract and keep additional local requirements outside its markers. Synchronize new or revised root contracts from the template, run `AgentGuidelines/Scripts/validate_consumer_setup.swift`, and run the consumer's relevant tests. Keep the subtree update separate from unrelated changes, and identify the old and new versions plus the central release or pull request in the consumer pull-request description.
 
 For managed Codex review instructions, use the [review-policy synchronizer](ReviewPolicy/README.md#profiles-and-synchronization) to update the contracts and published provenance together. Check freshness on the current PR head before merging.
 
-When first adopting [Networking](Guidelines/Networking.md), synchronize external-dependency contract v2 and perform the [networking adoption audit](.agents/skills/agent-guidelines-audit/SKILL.md#audit-networking), including existing paths and any explicitly approved migration deferrals.
+Replace the previous external-dependency contract in root `AGENTS.md` with v3 from the [consumer template](Templates/AGENTS.md#external-dependency-policy). It includes standing approvals for [the Swift MCP SDK](Guidelines/MCP.md#standing-dependency-approval) and [Swift HTTP Types](Guidelines/Networking.md#standing-dependency-approval). When first adopting [Networking](Guidelines/Networking.md), perform the [networking adoption audit](.agents/skills/agent-guidelines-audit/SKILL.md#audit-networking), including existing paths and any explicitly approved migration deferrals.
 
 ## Upgrade a consumer's Xcode
 
@@ -201,22 +206,11 @@ Alternatively, explicitly provide `AgentGuidelines/.agents/skills/xcode-upgrade/
 
 ## Maintain the source of truth
 
-Use the repository-local [`update-agent-guidelines` skill](.agents/skills/update-agent-guidelines/SKILL.md) with a request such as `$update-agent-guidelines include/update the rule that ...`. It chooses the guide, asks whether to add audit coverage when that choice is missing, and prepares the next version's metadata. Explicit invocation also authorizes the scoped PR, merge after required approval and green CI, and release; narrower instructions such as draft-only or no release take precedence. Consumer adoption remains separate.
+Use the repository-local [`update-agent-guidelines` skill](.agents/skills/update-agent-guidelines/SKILL.md) with a request such as `$update-agent-guidelines include/update the rule that ...`. It chooses the guide and prepares the next version's metadata. When the audit choice is open, it recommends whether to add coverage, explains why, and asks for the owner's decision. Explicit invocation also authorizes the scoped PR, merge after required approval and green CI, and release; narrower instructions such as draft-only or no release take precedence. Consumer adoption remains separate.
 
 The skill is discoverable when working in this central checkout. For a consumer on an older release, open a chat in the central checkout or explicitly supply the path to its `.agents/skills/update-agent-guidelines/SKILL.md` with the request; updating the consumer subtree is not a prerequisite. For use across repositories, the user can install the skill independently with Codex's skill installer from `thatfactory/agent-guidelines`, path `.agents/skills/update-agent-guidelines`, at a published tag. Do not implicitly install it or alter global configuration as part of a guideline change.
 
-1. Export current Xcode skills to a temporary review location when a new Xcode release materially changes agent behavior:
-
-   ```sh
-   xcrun agent skills export --output-dir <temporary-directory>
-   ```
-
-2. Compare relevant guidance with this repository and official Apple documentation.
-3. Bring over durable policy, not the exported skill text or an SDK API catalog.
-4. Remove obsolete or conflicting rules instead of accumulating historical alternatives.
-5. Run `Scripts/validate_guidelines.swift`.
-6. Update `VERSION` and `CHANGELOG.md`, open a pull request, and wait for approval before merging.
-7. After the pull request has merged, create the matching tag and GitHub release.
+Run [`$import-xcode-skills`](.agents/skills/import-xcode-skills/SKILL.md) here to review the skills shipped with a new Xcode build. It compares a temporary export with the [import history](XcodeSkills/history.json), uses the [skill-to-guide map](Guidelines/Xcode/MCP.md#specialized-skill-selection) to locate affected documents, and proposes a guide for uncovered topics. Commit the reviewed inventory with the corresponding guidance.
 
 ## Precedence
 
