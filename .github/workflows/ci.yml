@@ -20,6 +20,11 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check delivery wiring independently
+        run: swift Scripts/Compatibility.swift audit HEAD
 
       - name: Log active toolchain
         run: |
@@ -45,17 +50,50 @@ jobs:
         uses: actions/checkout@v7
         with:
           clean: true
-
-      - name: Clear SwiftPM Caches
-        run: |
-          rm -rf ~/.swiftpm
-          rm -rf ~/Library/Caches/org.swift.swiftpm
-          rm -rf ~/Library/org.swift.swiftpm
-          rm -rf .swiftpm
-          rm -rf .build
+          persist-credentials: false
+          fetch-depth: 0
 
       - name: Run Tests
         run: swift test -v
+      - name: Audit compatibility scope
+        id: scope
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          swift Scripts/Compatibility.swift audit "$BASE" | tee /dev/stderr | grep '^deep=' >> "$GITHUB_OUTPUT"
+      - name: Authorize only the private distribution
+        if: steps.scope.outputs.deep == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: inputs
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: thatfactory
+          repositories: lexicon-models
+          permission-contents: read
+      - name: Fetch immutable objects without executing private code
+        if: steps.scope.outputs.deep == 'true'
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.inputs.outputs.token }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
+        run: |
+          set -euo pipefail
+          objects="$(mktemp -d "$RUNNER_TEMP/lexicon.XXXXXXXX")"
+          echo "OBJECTS=$objects" >> "$GITHUB_ENV"
+          git init --bare "$objects"
+          jq -er '[.oldest.commit, .current.commit] | unique[]' Evaluation/Distributions.json |
+          while read -r revision; do
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+            git -C "$objects" fetch --no-tags --depth=1 https://github.com/thatfactory/lexicon-models.git "$revision"
+          done
+      - name: Exercise supported installations
+        if: steps.scope.outputs.deep == 'true'
+        run: swift Scripts/Compatibility.swift installed "$OBJECTS"
+      - name: Remove private inputs
+        if: always() && env.OBJECTS != ''
+        run: rm -rf -- "$OBJECTS"
 
   review-policy:
     name: Review policy

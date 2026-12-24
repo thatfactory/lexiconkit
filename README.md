@@ -164,3 +164,7 @@ LexiconKit logs privacy-safe model, equivalence, verification and morphology ind
 - Xcode 27
 - Apple platform versions shown in the badge above
 - Swift Package Manager
+
+## Compatibility and release
+
+[Installed verification](Evaluation/Compatibility.md) runs alongside fast fixture tests. It checks the oldest supported and current approved distributions and requires evidence that every selected Swift Testing identity passed. The package contains no model bytes.

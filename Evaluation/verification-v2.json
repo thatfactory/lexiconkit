@@ -1,0 +1,165 @@
+{
+  "components" : {
+    "Equivalents" : {
+      "format" : 1,
+      "normalization" : 3,
+      "requires" : [
+        "German"
+      ]
+    },
+    "German" : {
+      "format" : 1,
+      "normalization" : 3,
+      "requires" : [
+
+      ]
+    },
+    "Morphology" : {
+      "format" : 1,
+      "normalization" : 3,
+      "requires" : [
+
+      ]
+    },
+    "Verification" : {
+      "format" : 2,
+      "normalization" : 3,
+      "requires" : [
+        "German",
+        "Morphology"
+      ]
+    }
+  },
+  "files" : {
+    "DataSources/German/sources.lock.json" : {
+      "bytes" : 3614,
+      "sha256" : "57d73523aafe8986f40e66657409a7732e60ab96ad0c9e5939ca470397f660f6"
+    },
+    "DataSources/Morphology/sources.lock.json" : {
+      "bytes" : 965,
+      "sha256" : "bcc27f1775e8c693c9e7c33cbb7d5be244b5d0171cc919f686ec6b442be38143"
+    },
+    "Models/Equivalents/ATTRIBUTION.json" : {
+      "bytes" : 2933,
+      "sha256" : "3125636ec4f6f4982270e9c67ea892518331b41611a9ddacf0c0c62cfb286b7d"
+    },
+    "Models/Equivalents/index.json" : {
+      "bytes" : 1582252,
+      "sha256" : "c776005d62ce30f5b5baea2319af5f526b6191d1210493d2b7e3e56a45501365"
+    },
+    "Models/Equivalents/LICENSE-CC-BY-SA-4.0.txt" : {
+      "bytes" : 20138,
+      "sha256" : "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+    },
+    "Models/Equivalents/manifest.json" : {
+      "bytes" : 584,
+      "sha256" : "f5c2135b378d9009a3e56ee08419d00a080c2454e44273d6d68de5af66cc3c9b"
+    },
+    "Models/Equivalents/NOTICE.md" : {
+      "bytes" : 1570,
+      "sha256" : "acb8a295395ca2ce7597dffc1ce9350dfef03c35cb2183be5edc18fa2ca7fa15"
+    },
+    "Models/German/ATTRIBUTION.json" : {
+      "bytes" : 2728,
+      "sha256" : "888f43ca18aed67a861d205179d77a07db9009d2320d52bc1e5504a69af8ed70"
+    },
+    "Models/German/German.lexicon" : {
+      "bytes" : 87252515,
+      "sha256" : "153825e5dca6d5fd23e2079bba303cad31418dafd76d59398d06f86ed6825c92"
+    },
+    "Models/German/German.readings" : {
+      "bytes" : 3654846,
+      "sha256" : "53c733e3bd0e46515d368f965d91da6ca589036526d710df67df85a52d108995"
+    },
+    "Models/German/inclusion-report.json" : {
+      "bytes" : 232,
+      "sha256" : "e37a29bd10878550cbf76586d2862829b34191af3dc958ca5bd32c4119b83ccb"
+    },
+    "Models/German/LICENSE-CC-BY-SA-4.0.txt" : {
+      "bytes" : 20138,
+      "sha256" : "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+    },
+    "Models/German/manifest.json" : {
+      "bytes" : 1126,
+      "sha256" : "b1f8565604443c0515422da98847cc77981e8861a69a8ec32a5b21458fa2a69b"
+    },
+    "Models/German/METRICS.md" : {
+      "bytes" : 182,
+      "sha256" : "a1eca0ecae090629e08a777e44b6fc4982eb7da5316c511172cbf53f121dc94e"
+    },
+    "Models/German/NOTICE.md" : {
+      "bytes" : 1398,
+      "sha256" : "50d746bd120a64306252c42b412f00ccc7f0d92ecd593d4dc6bbb0356de230bd"
+    },
+    "Models/Morphology/ATTRIBUTION.json" : {
+      "bytes" : 538,
+      "sha256" : "312e3c2e40d7e28e96d3d7303adb2a38bcb8811aa9ca7198663c46f574cf6e6b"
+    },
+    "Models/Morphology/en.json" : {
+      "bytes" : 432,
+      "sha256" : "edab0d25feca2c35effea97cad340474baa7c8cb723fda48c8375e922fd937ed"
+    },
+    "Models/Morphology/en.morphology" : {
+      "bytes" : 22418624,
+      "sha256" : "8384d0845d08abcb5c81fc2ba8ffabaeccb68ba45fbdb33d103a8f085dd3fbdf"
+    },
+    "Models/Morphology/LICENSE-CC-BY-SA-4.0.txt" : {
+      "bytes" : 20137,
+      "sha256" : "23ee78c8bae49cf08ea2f0c84945c66b987ebe4520881fb51b3dad4fb43d07c2"
+    },
+    "Models/Morphology/NOTICE.md" : {
+      "bytes" : 777,
+      "sha256" : "ac61e76322f656d19e8c9d6427b70edd8f4b99dd8fd9ed83a74521355acac7da"
+    },
+    "Models/Morphology/pt.json" : {
+      "bytes" : 430,
+      "sha256" : "4330d6a2da3ace20846295ca6b31e581e0cfba4bb18e8b83dd7b6df1d1aeb41a"
+    },
+    "Models/Morphology/pt.morphology" : {
+      "bytes" : 2165521,
+      "sha256" : "2e976fbbdafb8399ac967870bc91be77dd8cc7bf917d150ee59288bacd839d29"
+    },
+    "Models/Verification/ATTRIBUTION.json" : {
+      "bytes" : 2956,
+      "sha256" : "2748ecb8cddd4a6a335fc5b75e4be66744e2b994010d7bf373bccbde11894d48"
+    },
+    "Models/Verification/competitors.json" : {
+      "bytes" : 195940,
+      "sha256" : "5e4d80b0e9269a279caba6278576d7f76724a359a1139a66cbb1a278f03a970c"
+    },
+    "Models/Verification/cues.json" : {
+      "bytes" : 3,
+      "sha256" : "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "Models/Verification/index.json" : {
+      "bytes" : 5623897,
+      "sha256" : "73307f7909c91c7de6871a98c33ef0eb18e0a67d03dac72c42addecfcac45131"
+    },
+    "Models/Verification/LICENSE-CC-BY-SA-4.0.txt" : {
+      "bytes" : 20138,
+      "sha256" : "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+    },
+    "Models/Verification/manifest.json" : {
+      "bytes" : 1164,
+      "sha256" : "ae6526244702de74f187ce90209ac5c4e080b67a30a81df5cd5920f6ced9d95a"
+    },
+    "Models/Verification/native-attribution.json" : {
+      "bytes" : 538,
+      "sha256" : "312e3c2e40d7e28e96d3d7303adb2a38bcb8811aa9ca7198663c46f574cf6e6b"
+    },
+    "Models/Verification/native.lock.json" : {
+      "bytes" : 965,
+      "sha256" : "bcc27f1775e8c693c9e7c33cbb7d5be244b5d0171cc919f686ec6b442be38143"
+    },
+    "Models/Verification/NOTICE.md" : {
+      "bytes" : 1593,
+      "sha256" : "8fae6a893fb51f04c50ed14f3985ed8193c42202dd9894809ebbd8bd04c3312c"
+    },
+    "Models/Verification/proofs.json" : {
+      "bytes" : 3015711,
+      "sha256" : "3a336b413dc5b50c40ab3f9e246bdec9b68f4871d26356062f38d07725b05031"
+    }
+  },
+  "reader" : "e3a2b419362198e42cf1d854c7fbe69132e4b02c",
+  "schema" : 1
+}
