@@ -79,7 +79,7 @@ Read `alignment` as a lexical link before form checks. Check `recommendation` fo
 
 ### Optional native noun indexes
 
-LexiconKit 0.5.0 accepts schema 1 noun packs (`TFMORP01`). The German v4 base and reading companion stay unchanged. Pin each selected pair of pack and manifest digests to a trusted distribution, keep its attribution and license, and store the files together in a versioned immutable directory. Open only the languages available to the host. A missing, corrupt, swapped or incompatible explicitly selected file throws. Leaving out an index preserves the independent interpretation without that language's morphology. For strict comparisons keep using `GermanArticle.resolve`.
+LexiconKit 0.5.0 and later accept schema 1 noun packs (`TFMORP01`). The German v4 base and reading companion stay unchanged. Pin each selected pair of pack and manifest digests to a trusted distribution, keep its attribution and license, and store the files together in a versioned immutable directory. Open only the languages available to the host. A missing, corrupt, swapped or incompatible explicitly selected file throws. Leaving out an index preserves the independent interpretation without that language's morphology. For strict comparisons keep using `GermanArticle.resolve`.
 
 ```swift
 let english = try LexiconMorphology(
@@ -96,13 +96,32 @@ Use `GermanInterpretation.numberSource` to distinguish `nativeMorphology` from t
 
 For the [German v4 coverage census](Evaluation/PluralCoverage.md) set `GERMAN_V4_DIRECTORY`. Also set `MORPHOLOGY_DIRECTORY` to a directory with `en` and `pt` pack and manifest pairs to exercise the optional production compatibility tests with `swift test -c release`. The package ships no dictionary data.
 
+### Opt-in sense equivalents
+
+LexiconKit 0.6.0 supports an optional version 1 sense-equivalence index. Pass the directory containing `manifest.json` and `index.json` alongside the exact model and readings. Keep the producer’s source lock, attribution, modification notice and license with the distribution. Pin all file digests independently. The reader checks the base, readings, source lock binding, normalization version, index digest, counts, ordering and per-sense anchors before opening. Only a trusted external manifest pin authenticates the producer’s rules and provenance decisions. A missing or corrupt explicitly selected pack fails the open. Omit the directory for the original behavior. `model.hasEquivalents` distinguishes those installations from a loaded pack with no matching link.
+
+```swift
+let indexed = try LexiconModel(
+    contentsOf: modelURL, manifestURL: manifestURL, readingsURL: companionURL,
+    equivalentsDirectory: equivalentsDirectory)
+let result = try GermanInterpretation.resolve(
+    in: indexed, term: "Füße", gloss: "feet", languageCodes: ["en"],
+    standaloneNominative: true, morphology: [english], enriched: true)
+```
+
+With a matching index, the head expression “foot” in “foot (body part)” and an independently supported native plural can reach that sense. A source restriction excludes the singular-only unit of length. Restrictions apply across matching paths and never identify a meaning on their own. Hints constrain grammar after lexical collisions have been evaluated. Two viable senses still prevent a verified article even if both would use the same article. Without a supplied meaning the ordinary German result stands.
+
+Read `senseAlignment` for the precise link. It reports `equivalent` for a direct indexed match and `inflectedLemma` for native traversal. The existing `alignment` enum groups direct equivalents with `reviewedTranslation` for exhaustive-switch compatibility. In `proofs`, check each full-list `candidateIndex`, `canonicalReference`, `proofIDs`, `languageCode`, `relation` and `path`. A `restriction` proof also carries a German number and can explain an excluded candidate. `acceptedSenseReference` identifies a uniquely verified indexed sense when the matching proofs carry its reference. Whole-gloss and cue matches outside the index still use the original candidate indices. Inspect `strength` and the recommendation before using any article.
+
+The original initializers, strict filtering, public enums, vocabulary encodings and independent overloads remain compatible. Loading the optional index alone leaves these decisions unchanged. Pass `enriched: true` to opt in. Equivalent rows never alter lookup order, original glosses, whole-gloss filtering or the independent German result. Use [the coverage checks](Evaluation/PluralCoverage.md) to compare a full pack, an isolated producer stream and a bare installation with any supported combination of native noun packs.
+
 ## Documentation
 
 API documentation is published with DocC after a GitHub release. See the [LexiconKit documentation](https://thatfactory.github.io/lexiconkit/documentation/lexiconkit/).
 
 ## Runtime diagnostics
 
-LexiconKit logs privacy-safe model and morphology index open outcomes through its package-local gateway, subsystem `com.thatfactory.lexiconkit`, and canonical 📖 prefix. It never logs model paths, lookup terms, glosses, or vocabulary content. Individual lookups remain silent.
+LexiconKit logs privacy-safe model, equivalence and morphology index open outcomes through its package-local gateway, subsystem `com.thatfactory.lexiconkit`, and canonical 📖 prefix. It never logs model paths, lookup terms, glosses, or vocabulary content. Individual lookups remain silent.
 
 ## Requirements
 

@@ -8,6 +8,11 @@ public final class LexiconModel: @unchecked Sendable {
 
     private typealias Posting = (lexeme: UInt32, flags: UInt8, index: Int)
     private let readingIndex: ReadingIndex?
+    private let equivalents: EquivalenceIndex?
+
+    /// Indicates that a complete optional index was supplied and validated.
+    public var hasEquivalents: Bool { equivalents != nil }
+
     private let counts: [Int]
     private let data: Data
     private let sections: [(offset: Int, length: Int)]
@@ -27,7 +32,15 @@ public final class LexiconModel: @unchecked Sendable {
     }
 
     /// Opens a model with an optional companion. A supplied URL requires both files to pass full integrity checks.
-    public init(contentsOf modelURL: URL, manifestURL: URL, readingsURL: URL?) throws {
+    public convenience init(contentsOf modelURL: URL, manifestURL: URL, readingsURL: URL?) throws {
+        try self.init(
+            contentsOf: modelURL, manifestURL: manifestURL, readingsURL: readingsURL, equivalentsDirectory: nil)
+    }
+
+    /// Opens an optional version-one equivalence index. It requires the exact base and reading companion.
+    public init(
+        contentsOf modelURL: URL, manifestURL: URL, readingsURL: URL?, equivalentsDirectory: URL?
+    ) throws {
         do {
             let manifest = try JSONDecoder().decode(
                 Manifest.self,
@@ -88,9 +101,22 @@ public final class LexiconModel: @unchecked Sendable {
             self.modelVersion = Int(modelVersion)
             self.schemaVersion = Int(schemaVersion)
             self.sections = sections
-            LexiconLogging.emit(readingIndex == nil ? .opened : .openedWithReadings)
+            if let equivalentsDirectory {
+                guard let readingIndex else {
+                    throw LexiconModelError.corruptArtifact("equivalent-readings")
+                }
+                let index = try EquivalenceIndex(
+                    directory: equivalentsDirectory, base: manifest.artifact.sha256, lock: manifest.sourceLockSHA256,
+                    normalization: manifest.normalizationVersion, readings: readingIndex.bytes)
+                self.equivalents = index
+                try validateAnchors(index)
+                LexiconLogging.emit(.openedWithEquivalents)
+            } else {
+                self.equivalents = nil
+                LexiconLogging.emit(readingIndex == nil ? .opened : .openedWithReadings)
+            }
         } catch {
-            LexiconLogging.emit(.failed)
+            LexiconLogging.emit(equivalentsDirectory == nil ? .failed : .equivalentsFailed)
             throw error
         }
     }
@@ -139,7 +165,8 @@ public final class LexiconModel: @unchecked Sendable {
                         languageCodes.contains($0.languageCode) && Self.normalizedGloss($0.text) == normalized
                     },
                     cues: readingIndex.matchingCues(
-                        at: first + position, normalized: normalized, languages: languageCodes))
+                        at: first + position, normalized: normalized, languages: languageCodes),
+                    equivalents: equivalents?.rows[first + position]?.map(\.evidence) ?? [])
             }
             return LexiconReading(forms: readingIndex.forms(at: posting.index), senses: evidence)
         }
@@ -169,6 +196,33 @@ public final class LexiconModel: @unchecked Sendable {
     }
 
     // MARK: - Private
+
+    /// Checks the head, noun role, dense offset and English source anchor before serving any lookup.
+    private func validateAnchors(_ index: EquivalenceIndex) throws {
+        for (position, rows) in index.rows {
+            guard let head = rows.first?.lexemeIndex, (0..<counts[0]).contains(head),
+                let identifier = UInt32(exactly: head), (0..<counts[1]).contains(position)
+            else {
+                throw LexiconModelError.corruptArtifact("equivalent-offset")
+            }
+            let start = Int(try uint32(inSection: 2, record: head, stride: 16, field: 8))
+            let senses = try senses(forLexeme: identifier)
+            guard senses.indices.contains(position - start) else {
+                throw LexiconModelError.corruptArtifact("equivalent-offset")
+            }
+            let sense = senses[position - start]
+            guard sense.partOfSpeech == .noun,
+                rows.allSatisfy({ row in
+                    sense.lemma.utf8.elementsEqual(row.lemma.utf8)
+                        && sense.glosses.contains {
+                            $0.languageCode == "en" && $0.text.utf8.elementsEqual(row.englishGloss.utf8)
+                        }
+                })
+            else {
+                throw LexiconModelError.corruptArtifact("equivalent-anchor")
+            }
+        }
+    }
 
     /// Shares the exact spelling and generated alias precedence across both query paths.
     private func selectedPostings(_ term: String) throws -> [Posting] {
@@ -334,6 +388,8 @@ public final class LexiconModel: @unchecked Sendable {
             let sha256: String
         }
 
+        let sourceLockSHA256: String?
+        let normalizationVersion: Int?
         let artifact: Artifact
         let languageCode: String
         let modelVersion: Int

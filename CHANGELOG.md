@@ -4,6 +4,14 @@ All notable changes to LexiconKit are documented here.
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-24
+
+### Added
+
+- Open a verified version 1 sense-equivalence index alongside its exact model and reading companion. Strict and independent interpretations preserve their existing behavior.
+- Opt in with `enriched: true` to combine direct and inflected equivalents with whole glosses and reviewed cues. Inspect `senseAlignment`, provenance proofs and any explicit number restrictions before using the recommendation.
+- Compare indexed and original plural coverage with the same pinned German v4 corpus and partial native pack controls.
+
 ## 0.5.0 — 2026-12-24
 
 ### Added

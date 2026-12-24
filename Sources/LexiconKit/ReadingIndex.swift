@@ -17,7 +17,7 @@ struct ReadingIndex {
         let cues: [Cue]
     }
 
-    private let bytes: Data
+    let bytes: Data
     private let start: Int
     private let cues: [Int: [LexiconReading.Cue]]
 
