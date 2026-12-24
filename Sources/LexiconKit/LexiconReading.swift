@@ -44,14 +44,32 @@ public struct LexiconReading: Equatable, Sendable {
         }
     }
 
-    /// Keeps the original sense and its two independent kinds of gloss evidence.
+    /// Only verified row projections cross the module boundary to a language-specific resolver.
+    package struct Equivalent: Equatable, Sendable {
+        package let canonicalReference: String
+        package let languageCode: String
+        package let expression: String
+        package let kind: String
+        package let proofIDs: [String]
+        package let number: Number?
+    }
+
+    /// Keeps the original sense, whole-gloss match and cues separate from optional equivalent rows.
     public struct Sense: Equatable, Sendable {
         public let value: LexiconModelSense
         public let matchesWholeGloss: Bool
         public let cues: [Cue]
 
+        package let equivalents: [Equivalent]
+
         /// Associates filter results with their originating sense.
         public init(value: LexiconModelSense, matchesWholeGloss: Bool = false, cues: [Cue] = []) {
+            self.init(value: value, matchesWholeGloss: matchesWholeGloss, cues: cues, equivalents: [])
+        }
+
+        /// Preserves optional rows for downstream adjudication without treating them as whole glosses.
+        package init(value: LexiconModelSense, matchesWholeGloss: Bool, cues: [Cue], equivalents: [Equivalent]) {
+            self.equivalents = equivalents
             self.value = value
             self.matchesWholeGloss = matchesWholeGloss
             self.cues = cues

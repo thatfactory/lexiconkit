@@ -37,6 +37,34 @@ struct PluralCoverageTests {
         #expect(counts.brazilian == 79)
     }
 
+    /// Compare the same spelling cohort with a chosen optional distribution, preserving all strict outcomes.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["EQUIVALENTS_DIRECTORY"] != nil))
+    func indexedCoverage() throws {
+        let root = URL(filePath: try #require(ProcessInfo.processInfo.environment["GERMAN_V4_DIRECTORY"]))
+        let directory = URL(filePath: try #require(ProcessInfo.processInfo.environment["EQUIVALENTS_DIRECTORY"]))
+        let base = root.appending(path: "German.lexicon")
+        let companion = root.appending(path: "German.readings")
+        let data = try pinned(base, sha256: "153825e5dca6d5fd23e2079bba303cad31418dafd76d59398d06f86ed6825c92")
+        let readings = try pinned(companion, sha256: "53c733e3bd0e46515d368f965d91da6ca589036526d710df67df85a52d108995")
+        let model = try LexiconModel(
+            contentsOf: base, manifestURL: root.appending(path: "manifest.json"), readingsURL: companion,
+            equivalentsDirectory: directory)
+        let counts = try census(data, readings, model)
+        print("Indexed coverage", String(decoding: try JSONEncoder().encode(counts), as: UTF8.self))
+        #expect(model.hasEquivalents)
+        #expect(counts.spellings == 52_735)
+        #expect(counts.english == 52_726)
+        #expect(counts.portuguese == 7_294)
+        #expect(counts.generic == 7_267)
+        #expect(counts.brazilian == 79)
+        #expect(counts.resolved == 30_982)
+        #expect(counts.competing == 17_896)
+        #expect(counts.incomplete == 3_857)
+        #expect(counts.rare == 152)
+        #expect(counts.rareOnly == 147)
+        #expect(counts.withNumber == 48_878)
+    }
+
     // MARK: - Private
 
     /// Stops before reading any offsets unless the exact published bytes are present.
@@ -96,6 +124,11 @@ struct PluralCoverageTests {
         var generic = 0
         var rare = 0
         var rareOnly = 0
+        var equivalentSpellings = 0
+        var additionalEnglish = 0
+        var additionalPortuguese = 0
+        var additionalGeneric = 0
+        var additionalBrazilian = 0
 
         /// Includes rare forms in both the population and each resolution pass.
         mutating func record(_ groups: [LexiconReading]) {
@@ -114,6 +147,15 @@ struct PluralCoverageTests {
             portuguese += languages.isDisjoint(with: ["pt", "pt-BR"]) ? 0 : 1
             generic += languages.contains("pt") ? 1 : 0
             brazilian += languages.contains("pt-BR") ? 1 : 0
+            let equivalents = Set(
+                relevant.flatMap(\.senses).flatMap(\.equivalents).filter { $0.number == nil }.map(\.languageCode))
+            let additional = equivalents.subtracting(languages)
+            equivalentSpellings += equivalents.isEmpty ? 0 : 1
+            additionalEnglish += additional.contains("en") ? 1 : 0
+            additionalPortuguese +=
+                languages.isDisjoint(with: ["pt", "pt-BR"]) && !additional.isDisjoint(with: ["pt", "pt-BR"]) ? 1 : 0
+            additionalGeneric += additional.contains("pt") ? 1 : 0
+            additionalBrazilian += additional.contains("pt-BR") ? 1 : 0
             let plain = GermanArticle.resolve(groups, standaloneNominative: true)
             resolved += plain.article == "die" ? 1 : 0
             competing += plain.reason == .competingForms ? 1 : 0

@@ -20,6 +20,22 @@ public struct GermanInterpretation: Equatable, Sendable {
         case verified
     }
 
+    /// One proof about a candidate from the optional index. A restriction can exclude but never identify a sense.
+    public struct Proof: Equatable, Sendable {
+        public let candidateIndex: Int
+        public let canonicalReference: String
+        public let languageCode: String
+        public let relation: String
+        public let path: String
+        public let proofIDs: [String]
+        public let number: LexiconReading.Number?
+    }
+
+    /// The matching evidence, including explicit restrictions that ruled out a competing sense.
+    public let proofs: [Proof]
+    /// The canonical ID of a uniquely supported indexed sense, when available.
+    public let acceptedSenseReference: String?
+
     /// All original groups, annotated using the effective language filter. Nil means the companion is unavailable.
     public let readings: [LexiconReading]?
     /// German readings with caller hints and display convention, before applying translation evidence.
@@ -27,8 +43,11 @@ public struct GermanInterpretation: Equatable, Sendable {
     /// The complete interpretation, including conflicts. Nil means the companion is unavailable.
     public let recommendation: GermanArticle?
     public let strength: Strength
+    /// The original broad alignment category. Use `senseAlignment` to distinguish a direct indexed equivalent.
     public let alignment: Alignment
-    /// Indices into the complete ordered sense list, including any incompatible matches.
+    /// The precise lexical relation for enhanced responses, preserving legacy names outside direct equivalents.
+    public let senseAlignment: String
+    /// Indices into the complete ordered sense list, after source restrictions and before caller constraints.
     public let alignedCandidateIndices: [Int]
     public let requestedLanguages: Set<String>
     public let effectiveLanguages: Set<String>
@@ -51,13 +70,26 @@ public struct GermanInterpretation: Equatable, Sendable {
         numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
         standaloneNominative: Bool = false, morphology: [LexiconMorphology] = []
     ) throws -> Self {
+        try resolve(
+            in: model, term: term, gloss: gloss, languageCodes: languageCodes,
+            fallbackToPortuguese: fallbackToPortuguese, numberHint: numberHint, caseHint: caseHint,
+            standaloneNominative: standaloneNominative, morphology: morphology, enriched: false)
+    }
+
+    /// Set `enriched` to include indexed equivalents and explicit sense restrictions in interpretation.
+    public static func resolve(
+        in model: LexiconModel, term: String, gloss: String? = nil,
+        languageCodes: Set<String> = ["en", "pt", "pt-BR"], fallbackToPortuguese: Bool = false,
+        numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
+        standaloneNominative: Bool = false, morphology: [LexiconMorphology] = [], enriched: Bool
+    ) throws -> Self {
         let search =
             fallbackToPortuguese && languageCodes.contains("pt-BR") ? languageCodes.union(["pt"]) : languageCodes
         return try resolve(
             readings: model.readings(for: term, gloss: gloss, languageCodes: search),
             gloss: gloss, languageCodes: languageCodes, fallbackToPortuguese: fallbackToPortuguese,
             numberHint: numberHint, caseHint: caseHint, standaloneNominative: standaloneNominative,
-            morphology: morphology)
+            morphology: morphology, enriched: enriched)
     }
 
     /// Interprets already loaded groups. Supply all senses and matching cues including possible fallback languages.
@@ -67,30 +99,48 @@ public struct GermanInterpretation: Equatable, Sendable {
         numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
         standaloneNominative: Bool = false, morphology: [LexiconMorphology] = []
     ) -> Self {
+        resolve(
+            readings: readings, gloss: gloss, languageCodes: languageCodes,
+            fallbackToPortuguese: fallbackToPortuguese, numberHint: numberHint, caseHint: caseHint,
+            standaloneNominative: standaloneNominative, morphology: morphology, enriched: false)
+    }
+
+    /// Set `enriched` to include indexed equivalents and explicit sense restrictions in interpretation.
+    public static func resolve(
+        readings: [LexiconReading]?, gloss: String? = nil,
+        languageCodes: Set<String> = ["en", "pt", "pt-BR"], fallbackToPortuguese: Bool = false,
+        numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
+        standaloneNominative: Bool = false, morphology: [LexiconMorphology] = [], enriched: Bool
+    ) -> Self {
         let independent = readings.map {
             GermanArticle.resolve(
                 $0, numberHint: numberHint, caseHint: caseHint, standaloneNominative: standaloneNominative)
         }
         let evidence = GlossEvidence(
             readings: readings ?? [], gloss: gloss, languages: languageCodes, fallback: fallbackToPortuguese,
-            morphology: morphology)
+            morphology: morphology, enriched: enriched)
         let recommendation: GermanArticle?
-        if evidence.readings.isEmpty || (evidence.indices.isEmpty && evidence.nativeNumber == nil) {
+        if evidence.allExcluded {
+            recommendation = .abstain(.conflict, .conflictingNumber)
+        } else if evidence.readings.isEmpty || (evidence.indices.isEmpty && evidence.nativeNumber == nil) {
             recommendation = independent
         } else if evidence.conflicts(with: numberHint) {
             recommendation = .abstain(.conflict, .conflictingNumber)
         } else {
             recommendation = GermanArticle.evaluate(
-                evidence.readings, filterByGloss: !evidence.indices.isEmpty,
+                evidence.applicableReadings, filterByGloss: !evidence.indices.isEmpty,
                 selected: evidence.indices.isEmpty ? nil : Set(evidence.indices),
                 nativeNumber: evidence.nativeNumber, numberHint: numberHint,
                 caseHint: caseHint, standaloneNominative: standaloneNominative)
         }
         return Self(
+            proofs: evidence.proofs,
+            acceptedSenseReference: recommendation?.status == .resolved ? evidence.uniqueReference : nil,
             readings: readings == nil ? nil : evidence.readings,
             independent: independent, recommendation: recommendation,
             strength: recommendation?.article == nil ? .none : evidence.strength,
-            alignment: evidence.alignment, alignedCandidateIndices: evidence.indices,
+            alignment: evidence.alignment, senseAlignment: evidence.senseAlignment,
+            alignedCandidateIndices: evidence.indices,
             requestedLanguages: languageCodes, effectiveLanguages: evidence.languages,
             usedFallback: languageCodes != evidence.languages, nativeCandidates: evidence.nativeCandidates)
     }

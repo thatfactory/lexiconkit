@@ -32,6 +32,18 @@ let alternatives = index.lookup("cães")
 
 For German, pass one or more indexes to `GermanInterpretation.resolve` in the GermanLexicon library. It retains an independent analysis before narrowing by translation. A reviewed cue, exact whole gloss or attested singular lemma matching an entire same-language gloss can link a sense. Only a single supported alignment and compatible German forms yield a verified article. A grammar-only result makes no translation claim. Conditional results require human interpretation. Existing strict lookups and model files remain compatible.
 
+## Optional sense equivalents
+
+Use ``LexiconModel/init(contentsOf:manifestURL:readingsURL:equivalentsDirectory:)`` with a version 1 index and its exact base and companion. The directory supplies `index.json` and `manifest.json`. Pin the distribution digests before installation and preserve the producer’s attribution and license. A missing or invalid explicit pack fails initialization. Check ``LexiconModel/hasEquivalents`` to distinguish an omitted pack from an unknown expression.
+
+```swift
+let model = try LexiconModel(
+    contentsOf: modelURL, manifestURL: manifestURL, readingsURL: readingsURL,
+    equivalentsDirectory: equivalentsDirectory)
+```
+
+The optional rows attach to their original senses. They preserve lookup order, complete glosses and strict matches. In GermanLexicon, pass `enriched: true` to `GermanInterpretation.resolve` to use these rows. Inspect `senseAlignment`, the distinct relation and traversal path in `proofs`, and the final `strength`. Proofs include provenance keys and any explicit source restrictions. A lemma link alone supplies no number. A single supported sense, compatible form and resolved case and number are required for verification. A surviving competitor blocks verification even when both senses support the same article. Caller hints never establish meaning.
+
 ## Topics
 
 ### Entries

@@ -11,3 +11,16 @@ The test pins the full base and readings SHA-256 values before inspecting the ve
 With standalone nominative display and no gloss, 30,982 support `die`, 17,896 have competing forms and 3,857 have incomplete evidence. Supplying an oracle plural hint yields 48,878. That upper bound assumes prior knowledge of number. The census gives every spelling equal weight and measures structural coverage only.
 
 At least one qualifying head supplies English on 52,726 spellings and Portuguese on 7,294. Generic Portuguese covers 7,267 and Brazilian Portuguese covers 79, with overlap. A gloss on a competing head without the qualifying form does not count.
+
+## Optional equivalence index
+
+Run the pinned baseline first. For the indexed comparison, set `EQUIVALENTS_DIRECTORY` to the complete pair of JSON files from a producer build. Run the same command with a separate valid manifest and index for each isolated stream or combined build. Leave the base and morphology directories fixed.
+
+```sh
+export GERMAN_V4_DIRECTORY=../lexicon-models/Models/German
+export MORPHOLOGY_DIRECTORY=../lexicon-models/Models/Morphology
+swift test -c release
+EQUIVALENTS_DIRECTORY=../lexicon-models/Models/Equivalents swift test -c release
+```
+
+Confirm that `indexedCoverage` and `indexedProducerDistribution` ran in the second test log. The distribution test exercises both native packs, English alone, Portuguese alone and neither. It compares default interpretation to a second open with the optional index absent and checks independent grammar, exact matches and conflicts. The census includes each qualifying spelling once, retaining rare readings and all competitors. `equivalentSpellings` counts spellings with an indexed expression on a qualifying head. The four `additional` counts require the corresponding whole-gloss language to be absent on all qualifying heads. Portuguese combines generic and Brazilian evidence before comparing, so the two regional deltas can overlap. Restrictions do not contribute. These structural counts cannot predict the number of unambiguous article suggestions.
