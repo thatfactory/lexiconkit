@@ -4,6 +4,14 @@ All notable changes to LexiconKit are documented here.
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-24
+
+### Added
+
+- Open optional schema 1 native noun indexes with `LexiconMorphology`. Lookups retain collisions, invariant forms and source qualifications.
+- Use `GermanInterpretation` to separate German evidence from meaning, apply explicit Brazilian-to-generic Portuguese fallback and distinguish verified, conditional and grammar-only articles. Existing strict methods, the German v4 base and its companion remain compatible.
+- Reproduce the pinned German v4 coverage census and exercise selected English and Portuguese indexes with opt-in tests.
+
 ## 0.4.0 — 2026-12-24
 
 ### Added

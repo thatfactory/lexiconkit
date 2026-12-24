@@ -77,13 +77,32 @@ With the German v4 companion, `answer.independent` is ambiguous. A reviewed gene
 
 Read `alignment` as a lexical link before form checks. Check `recommendation` for conflicts and `strength` for the scope of any suggestion. Only `verified` indicates one supported sense and a compatible article. A `grammarOnly` article cannot verify the supplied meaning. A `conditional` suggestion requires human interpretation. Missing readings yield nil, an unknown term yields `noTerm`, and an applicable head without forms yields `incompleteEvidence`. Preserve the original forms, genders, candidate order and alternatives in `readings`.
 
+### Optional native noun indexes
+
+LexiconKit 0.5.0 accepts schema 1 noun packs (`TFMORP01`). The German v4 base and reading companion stay unchanged. Pin each selected pair of pack and manifest digests to a trusted distribution, keep its attribution and license, and store the files together in a versioned immutable directory. Open only the languages available to the host. A missing, corrupt, swapped or incompatible explicitly selected file throws. Leaving out an index preserves the independent interpretation without that language's morphology. For strict comparisons keep using `GermanArticle.resolve`.
+
+```swift
+let english = try LexiconMorphology(
+    contentsOf: directory.appending(path: "en.morphology"),
+    manifestURL: directory.appending(path: "en.json"), languageCode: "en")
+let girls = try GermanInterpretation.resolve(
+    in: model, term: "Mädchen", gloss: "girls", languageCodes: ["en"],
+    standaloneNominative: true, morphology: [english])
+```
+
+With a native plural analysis of “girls” linked to the attested singular lemma “girl”, the existing English gloss of one German sense supports `inflectedLemma`. The whole-gloss match stays false. The standalone article is `die` and the lemma remains neuter. A plural “bananas” can conditionally constrain number without establishing the meaning of “Häuser”. Invariant nouns, competing number analyses, unverified translations and unfilled form tables can leave the question open. The policy never splits definitions, infers a missing inflection from spelling or synthesizes case-number pairs.
+
+Use `GermanInterpretation.numberSource` to distinguish `nativeMorphology` from the existing sources. When native morphology alone selected the number, `recommendation.numberSource` is nil because the strict `GermanArticle.Source` vocabulary is unchanged. Check `recommendation.caseSource` independently. `nativeCandidates` retains all applicable analyses, including alternatives and source qualifiers.
+
+For the [German v4 coverage census](Evaluation/PluralCoverage.md) set `GERMAN_V4_DIRECTORY`. Also set `MORPHOLOGY_DIRECTORY` to a directory with `en` and `pt` pack and manifest pairs to exercise the optional production compatibility tests with `swift test -c release`. The package ships no dictionary data.
+
 ## Documentation
 
 API documentation is published with DocC after a GitHub release. See the [LexiconKit documentation](https://thatfactory.github.io/lexiconkit/documentation/lexiconkit/).
 
 ## Runtime diagnostics
 
-LexiconKit logs privacy-safe model-open success and failure through its package-local gateway, subsystem `com.thatfactory.lexiconkit`, and canonical 📖 prefix. It never logs model paths, lookup terms, glosses, or vocabulary content. Individual lookups remain silent.
+LexiconKit logs privacy-safe model and morphology index open outcomes through its package-local gateway, subsystem `com.thatfactory.lexiconkit`, and canonical 📖 prefix. It never logs model paths, lookup terms, glosses, or vocabulary content. Individual lookups remain silent.
 
 ## Requirements
 

@@ -5,6 +5,7 @@ public struct GermanInterpretation: Equatable, Sendable {
     /// The strongest sense link for the input, before checking form compatibility.
     public enum Alignment: String, Sendable {
         case ambiguous
+        case inflectedLemma
         case notRequested
         case reviewedTranslation
         case unverified
@@ -32,10 +33,15 @@ public struct GermanInterpretation: Equatable, Sendable {
     public let requestedLanguages: Set<String>
     public let effectiveLanguages: Set<String>
     public let usedFallback: Bool
+    /// All native analyses in the effective languages. No sense alignment or German compatibility is implied.
+    public let nativeCandidates: [LexiconMorphology.Candidate]
 
     /// The origin of the final number, independent of the case decision.
     public var numberSource: String? {
-        recommendation?.numberSource?.rawValue
+        guard let recommendation, recommendation.number != nil else {
+            return nil
+        }
+        return recommendation.numberSource?.rawValue ?? "nativeMorphology"
     }
 
     /// Looks up the German term and applies the evidence policy without changing strict lookup behavior.
@@ -43,14 +49,15 @@ public struct GermanInterpretation: Equatable, Sendable {
         in model: LexiconModel, term: String, gloss: String? = nil,
         languageCodes: Set<String> = ["en", "pt", "pt-BR"], fallbackToPortuguese: Bool = false,
         numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
-        standaloneNominative: Bool = false
+        standaloneNominative: Bool = false, morphology: [LexiconMorphology] = []
     ) throws -> Self {
         let search =
             fallbackToPortuguese && languageCodes.contains("pt-BR") ? languageCodes.union(["pt"]) : languageCodes
         return try resolve(
             readings: model.readings(for: term, gloss: gloss, languageCodes: search),
             gloss: gloss, languageCodes: languageCodes, fallbackToPortuguese: fallbackToPortuguese,
-            numberHint: numberHint, caseHint: caseHint, standaloneNominative: standaloneNominative)
+            numberHint: numberHint, caseHint: caseHint, standaloneNominative: standaloneNominative,
+            morphology: morphology)
     }
 
     /// Interprets already loaded groups. Supply all senses and matching cues including possible fallback languages.
@@ -58,22 +65,25 @@ public struct GermanInterpretation: Equatable, Sendable {
         readings: [LexiconReading]?, gloss: String? = nil,
         languageCodes: Set<String> = ["en", "pt", "pt-BR"], fallbackToPortuguese: Bool = false,
         numberHint: LexiconReading.Number? = nil, caseHint: LexiconReading.Case? = nil,
-        standaloneNominative: Bool = false
+        standaloneNominative: Bool = false, morphology: [LexiconMorphology] = []
     ) -> Self {
         let independent = readings.map {
             GermanArticle.resolve(
                 $0, numberHint: numberHint, caseHint: caseHint, standaloneNominative: standaloneNominative)
         }
         let evidence = GlossEvidence(
-            readings: readings ?? [], gloss: gloss, languages: languageCodes, fallback: fallbackToPortuguese)
+            readings: readings ?? [], gloss: gloss, languages: languageCodes, fallback: fallbackToPortuguese,
+            morphology: morphology)
         let recommendation: GermanArticle?
-        if evidence.cueNumbers.count > 1 {
-            recommendation = .abstain(.conflict, .conflictingNumber)
-        } else if evidence.indices.isEmpty {
+        if evidence.readings.isEmpty || (evidence.indices.isEmpty && evidence.nativeNumber == nil) {
             recommendation = independent
+        } else if evidence.conflicts(with: numberHint) {
+            recommendation = .abstain(.conflict, .conflictingNumber)
         } else {
-            recommendation = GermanArticle.resolve(
-                evidence.readings, filterByGloss: true, numberHint: numberHint,
+            recommendation = GermanArticle.evaluate(
+                evidence.readings, filterByGloss: !evidence.indices.isEmpty,
+                selected: evidence.indices.isEmpty ? nil : Set(evidence.indices),
+                nativeNumber: evidence.nativeNumber, numberHint: numberHint,
                 caseHint: caseHint, standaloneNominative: standaloneNominative)
         }
         return Self(
@@ -82,6 +92,6 @@ public struct GermanInterpretation: Equatable, Sendable {
             strength: recommendation?.article == nil ? .none : evidence.strength,
             alignment: evidence.alignment, alignedCandidateIndices: evidence.indices,
             requestedLanguages: languageCodes, effectiveLanguages: evidence.languages,
-            usedFallback: languageCodes != evidence.languages)
+            usedFallback: languageCodes != evidence.languages, nativeCandidates: evidence.nativeCandidates)
     }
 }

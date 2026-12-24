@@ -18,6 +18,20 @@ Use ``LexiconModel/init(contentsOf:manifestURL:readingsURL:)`` to select an immu
 
 ``LexiconModel/readings(for:gloss:languageCodes:)`` returns nil without a companion, an empty array for an unknown term and one group per selected posting otherwise. Each group keeps source case and number pairs together. Empty forms indicate missing evidence. The filter annotates matching whole glosses and reviewed number cues separately. It preserves all senses, including homographs. An exact gloss alone does not assert number. The separate GermanLexicon library can interpret these results for German nouns.
 
+## Native noun forms
+
+Use ``LexiconMorphology`` to open an optional, independently versioned schema 1 noun index. Supply the intended language code explicitly. The index checks its header, sorted records, source references, full checksum and projection against the external manifest before serving queries. Pin trusted distribution digests independently and keep the mapped files immutable. Host code can omit either language entirely. An explicit open fails for missing, corrupt or incompatible inputs.
+
+```swift
+let index = try LexiconMorphology(
+    contentsOf: nounURL, manifestURL: nounManifestURL, languageCode: "pt")
+let alternatives = index.lookup("cães")
+```
+
+``LexiconMorphology/lookup(_:)`` lowercases the complete input, collapses whitespace and normalizes to NFC. It returns every attested lemma, number set, provenance and rarity or variant flag. Accents remain significant. An empty list conveys no evidence. Number alone never proves a translation.
+
+For German, pass one or more indexes to `GermanInterpretation.resolve` in the GermanLexicon library. It retains an independent analysis before narrowing by translation. A reviewed cue, exact whole gloss or attested singular lemma matching an entire same-language gloss can link a sense. Only a single supported alignment and compatible German forms yield a verified article. A grammar-only result makes no translation claim. Conditional results require human interpretation. Existing strict lookups and model files remain compatible.
+
 ## Topics
 
 ### Entries
@@ -44,3 +58,4 @@ Use ``LexiconModel/init(contentsOf:manifestURL:readingsURL:)`` to select an immu
 - ``LexiconModelGloss``
 - ``LexiconPartOfSpeech``
 - ``LexiconReading``
+- ``LexiconMorphology``

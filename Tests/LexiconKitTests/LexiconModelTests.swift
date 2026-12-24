@@ -8,6 +8,8 @@ struct LexiconModelTests {
     /// Checks both successful modes and the common failure boundary.
     @Test func modelEventsExposeOnlyFixedLifecycleOutcomes() {
         #expect(LexiconLogging.Event.failed.message == "📖 Lexicon model open failed")
+        #expect(LexiconLogging.Event.morphologyFailed.message == "📖 Morphology index open failed")
+        #expect(LexiconLogging.Event.morphologyOpened.message == "📖 Morphology index opened")
         #expect(LexiconLogging.Event.opened.message == "📖 Lexicon model opened")
         #expect(LexiconLogging.Event.openedWithReadings.message == "📖 Lexicon model opened with readings")
     }

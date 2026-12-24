@@ -5,12 +5,16 @@ enum LexiconLogging {
     /// Distinguishes companion verification from a lightweight open.
     enum Event {
         case failed
+        case morphologyFailed
+        case morphologyOpened
         case opened
         case openedWithReadings
 
         var message: String {
             switch self {
             case .failed: "📖 Lexicon model open failed"
+            case .morphologyFailed: "📖 Morphology index open failed"
+            case .morphologyOpened: "📖 Morphology index opened"
             case .opened: "📖 Lexicon model opened"
             case .openedWithReadings: "📖 Lexicon model opened with readings"
             }
@@ -21,8 +25,8 @@ enum LexiconLogging {
     static func emit(_ event: Event) {
         let logger = AppLogger(subsystem: "com.thatfactory.lexiconkit", category: "model")
         switch event {
-        case .failed: logger.log(level: .error, event.message)
-        case .opened, .openedWithReadings: logger.log(level: .info, event.message)
+        case .failed, .morphologyFailed: logger.log(level: .error, event.message)
+        case .morphologyOpened, .opened, .openedWithReadings: logger.log(level: .info, event.message)
         }
     }
 }
