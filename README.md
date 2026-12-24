@@ -63,6 +63,20 @@ if let groups = try model.readings(for: term, gloss: gloss, languageCodes: ["pt"
 
 The independent `GermanLexicon` product applies German definite article rules. The reader remains language-neutral. Omitting the companion yields nil readings. An unknown term yields an empty list with the companion. A missing or corrupt explicitly selected companion throws during initialization. Empty forms supply no evidence. Reviewed cues are language-tagged, sense-specific translations with number. They leave `matchSense` unchanged. Restrict results by a gloss only when one was supplied. Case and number hints constrain attested forms. A standalone display convention can select nominative once number is known. Keep learner overrides separate from source evidence.
 
+### Independent interpretation
+
+Use `GermanInterpretation` to retain a German analysis even if the meaning has no match. The existing `GermanArticle.resolve` keeps its strict filtering behavior.
+
+```swift
+let answer = try GermanInterpretation.resolve(
+    in: model, term: "Kunden", gloss: "Clientes", languageCodes: ["pt-BR"],
+    fallbackToPortuguese: true, standaloneNominative: true)
+```
+
+With the German v4 companion, `answer.independent` is ambiguous. A reviewed generic Portuguese cue selects a masculine sense and plural number. The standalone display selects nominative, so `answer.recommendation?.article` is `"die"`. Exact language selection is the default. The fallback replaces a requested `pt-BR` with `pt` only when regional evidence is absent and generic evidence exists. It never searches Brazilian-only translations for a generic Portuguese request. Inspect `requestedLanguages`, `effectiveLanguages` and `usedFallback` separately from the interface locale.
+
+Read `alignment` as a lexical link before form checks. Check `recommendation` for conflicts and `strength` for the scope of any suggestion. Only `verified` indicates one supported sense and a compatible article. A `grammarOnly` article cannot verify the supplied meaning. A `conditional` suggestion requires human interpretation. Missing readings yield nil, an unknown term yields `noTerm`, and an applicable head without forms yields `incompleteEvidence`. Preserve the original forms, genders, candidate order and alternatives in `readings`.
+
 ## Documentation
 
 API documentation is published with DocC after a GitHub release. See the [LexiconKit documentation](https://thatfactory.github.io/lexiconkit/documentation/lexiconkit/).

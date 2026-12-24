@@ -103,14 +103,16 @@ public struct GermanArticle: Equatable, Sendable {
             grammaticalCase: grammaticalCase, caseSource: grammaticalCase == nil ? nil : caseSource, article: article)
     }
 
-    // MARK: - Private
+    // MARK: - Abstention
 
     /// Withholds all derived claims when evidence is unavailable or incompatible.
-    private static func abstain(_ status: Status, _ reason: Reason) -> Self {
+    static func abstain(_ status: Status, _ reason: Reason) -> Self {
         Self(
             status: status, reason: reason, candidateIndices: [], number: nil, numberSource: nil,
             grammaticalCase: nil, caseSource: nil, article: nil)
     }
+
+    // MARK: - Private
 
     /// One surviving source form paired with a candidate lemma gender.
     private struct Candidate {
