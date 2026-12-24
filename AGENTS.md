@@ -157,3 +157,7 @@ The marked block is intentional controlled duplication of the shared review poli
 ## Codex review configuration
 
 Automatic Codex PR review is enabled. Use all PR authors and the opening/ready trigger, keep exhaustive review off, and keep separate Security Review manual. Apply the managed lifecycle; do not request a duplicate manual review. The policy-validation hosting check is required for merge.
+
+## Distribution gate
+
+Before opening or updating a PR and before release, run both the shared agent-guidelines-audit and the [reader compatibility audit](.agents/skills/lexicon-compatibility/SKILL.md). Follow the [pre-publication procedure](Evaluation/Compatibility.md). Reader code and distributed data have independent release cycles.
